@@ -1,0 +1,152 @@
+name: Build and Push Development Docker Images
+
+on:
+  push:
+    branches: [ "main" ]
+
+concurrency:
+  group: docker
+
+jobs:
+  build-and-push:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+    - name: Login to GitHub Container Registry
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Set lowercase repository name
+      run: |
+        echo "REPO_LC=${GITHUB_REPOSITORY,,}" >> $GITHUB_ENV
+
+    - name: Compute version string
+      run: |
+        SHA12="${GITHUB_SHA:0:12}"
+        BRANCH="${GITHUB_REF_NAME}"
+        if [ -z "${BRANCH}" ]; then
+          VERSION="dev"
+        else
+          VERSION="dev/${BRANCH}@${SHA12}"
+        fi
+        echo "VERSION=${VERSION}" >> $GITHUB_ENV
+
+    - name: Build and push Docker image (single arch)
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: .
+        push: true
+        sbom: true
+        platforms: linux/${{ matrix.arch }}
+        tags: ghcr.io/${{ env.REPO_LC }}-snapshot:dev-${{ matrix.arch }}
+        build-args: |
+          VERSION=${{ env.VERSION }}
+
+  manifest:
+    needs: build-and-push
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+    - name: Login to GitHub Container Registry
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Set lowercase repository name
+      run: |
+        echo "REPO_LC=${GITHUB_REPOSITORY,,}" >> $GITHUB_ENV
+
+    - name: Create and push multi-arch manifest tag
+      shell: bash
+      run: |
+        IMAGE="ghcr.io/${REPO_LC}-snapshot"
+
+        docker buildx imagetools create \
+          -t "${IMAGE}:dev" \
+          "${IMAGE}:dev-amd64" \
+          "${IMAGE}:dev-arm64"
+
+        docker buildx imagetools inspect "${IMAGE}:dev"
+
+  cleanup:
+    needs: manifest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+    - name: Set lowercase package name
+      shell: bash
+      run: |
+        PACKAGE_NAME=${GITHUB_REPOSITORY##*/}
+        echo "PACKAGE_NAME_LC=${PACKAGE_NAME,,}" >> $GITHUB_ENV
+
+    - name: Clean up untagged (dangling) docker images
+      uses: UnitVectorY-Labs/delete-package-versions@1ca5e6ebabb7169ddb0e0afc62403eec27832c31 # v5.0.1-uvy.1
+      with:
+        owner: ${{ github.repository_owner }}
+        package-name: ${{ env.PACKAGE_NAME_LC }}-snapshot
+        package-type: container
+        min-versions-to-keep: 10
+        delete-only-untagged-versions: 'true'
+
+  trigger-rollout:
+    needs: manifest
+    runs-on: arc-runner-set
+    timeout-minutes: 10
+
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Set lowercase repository name
+        shell: bash
+        run: |
+          echo "REPO_LC=${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Trigger rollout
+        uses: unitvectory-labs/kuberollouttrigger-action@3a4ddefe0b99b926e28a9b7c38032388979648fb # v0.4.1
+        with:
+          audience: ${{ secrets.KUBEROLLOUTTRIGGER_AUD }}
+          url: ${{ secrets.KUBEROLLOUTTRIGGER_URL }}
+          image: ghcr.io/${{ env.REPO_LC }}-snapshot
+          tags: dev,dev-amd64,dev-arm64

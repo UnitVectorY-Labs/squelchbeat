@@ -1,0 +1,16 @@
+name: squelchbeat
+default_branch: main
+config:
+  description: "Captures and transcribes digital radio transmissions (P25, DMR, NXDN) into an RF monitoring console and a chat-inspired talkgroup interface."
+  license: MIT
+  language: go
+  release: docker-go
+  docker_port: 8081
+  release_github: false
+  status: wip
+  justfile: true
+  osv: sarif
+  docs:
+    enabled: true
+  gitignore:
+    - .env

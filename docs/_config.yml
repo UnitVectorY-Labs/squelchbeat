@@ -1,0 +1,44 @@
+title: squelchbeat
+description: "Captures and transcribes digital radio transmissions (P25, DMR, NXDN) into an RF monitoring console and a chat-inspired talkgroup interface."
+
+remote_theme: UnitVectorY-Labs/uvy-docs-theme@v0.4.0
+plugins:
+  - jekyll-remote-theme
+
+uvy_docs:
+  license: "MIT License"
+  license_url: "https://github.com/UnitVectorY-Labs/squelchbeat/blob/main/LICENSE"
+
+callouts:
+  highlight:
+    color: yellow
+  important:
+    title: Important
+    color: blue
+  new:
+    title: New
+    color: green
+  note:
+    title: Note
+    color: purple
+  warning:
+    title: Warning
+    color: red
+
+mermaid:
+  # Version of mermaid library
+  # Pick an available version from https://cdn.jsdelivr.net/npm/mermaid/
+  version: "12.3.0" # MERMAIDVERSION
+
+# External navigation links
+nav_external_links:
+  - title: squelchbeat on GitHub
+    url: https://github.com/UnitVectorY-Labs/squelchbeat
+
+# Footer "Edit this page on GitHub" link text
+gh_edit_link: true
+gh_edit_link_text: "Edit this page on GitHub."
+gh_edit_repository: "https://github.com/UnitVectorY-Labs/squelchbeat"
+gh_edit_branch: "main"
+gh_edit_source: "docs"
+gh_edit_view_mode: "tree"
