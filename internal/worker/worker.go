@@ -246,6 +246,10 @@ func (w *Worker) eligibleJobTypes(ctx context.Context) ([]string, *uuid.UUID) {
 			if !w.stt.Configured() || w.cfg.WorkerSTTConcurrency <= 0 {
 				continue
 			}
+			// Don't claim another STT job if STT concurrency slots are already full.
+			if w.sttSem != nil && len(w.sttSem) >= cap(w.sttSem) {
+				continue
+			}
 			// Check shared STT dependency gate.
 			canClaim, probeTok := w.checkSTTGate(ctx)
 			if !canClaim {

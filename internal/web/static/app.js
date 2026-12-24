@@ -400,6 +400,12 @@ function connectSSE(query) {
 if (livePill) {
   const sseQuery = livePill.dataset.sseQuery || "";
   connectSSE(sseQuery);
+  // Slack-style initial scroll to bottom (newest messages) unless paging older history.
+  if (chatRoot && chatRoot.dataset.tgId && !new URLSearchParams(window.location.search).has("before")) {
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: document.documentElement.scrollHeight });
+    });
+  }
   window.addEventListener("pagehide", () => {
     if (sse) {
       sse.close();
