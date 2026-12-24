@@ -49,29 +49,39 @@
 
   {{if $c.Systems}}
   <div style="margin-top:1rem;">
-    <h3 style="font-size:0.875rem;margin-bottom:0.5rem;">Monitored systems</h3>
+    <h3 style="font-size:0.875rem;margin-bottom:0.5rem;">Monitored systems &amp; passband coverage</h3>
     <div class="table-wrap" tabindex="0">
-      <table class="uvy-table">
+      <table>
         <thead>
           <tr>
-            <th>System</th>
-            <th>Site</th>
-            <th>Channels</th>
+            <th scope="col">System</th>
+            <th scope="col">Coverage</th>
+            <th scope="col">Frequencies (green = in passband, red = out of band)</th>
           </tr>
         </thead>
         <tbody>
           {{range $sys := $c.Systems}}
-            {{range $site := $sys.Channels}}
-            <tr>
-              <td class="sb-mono">{{$sys.DisplayName}}</td>
-              <td class="sb-mono">{{if $site.SiteSlug}}{{$site.SiteSlug}}{{else}}—{{end}}</td>
-              <td class="sb-mono">
-                {{range $ch := $site.Channels}}
-                <span class="sb-pill {{statusClass $ch.State}}" style="margin:0.1rem;">{{fmtMHz $ch.FreqHz}} ({{$ch.Role}})</span>
+          <tr>
+            <td class="sb-mono"><strong><a href="/radio/coverage?system={{$sys.SystemSlug}}">{{$sys.DisplayName}}</a></strong></td>
+            <td class="sb-mono" style="white-space:nowrap;">
+              {{if gt $sys.TotalCount 0}}
+              <span class="sb-pill {{if eq $sys.InBandCount $sys.TotalCount}}sb-pill--ok{{else if gt $sys.InBandCount 0}}sb-pill--warn{{else}}sb-pill--danger{{end}}">{{$sys.InBandCount}} / {{$sys.TotalCount}} in band</span>
+              {{else}}—{{end}}
+            </td>
+            <td class="sb-mono">
+              {{if $sys.KnownFreqs}}
+                {{range $f := $sys.KnownFreqs}}
+                <span class="sb-pill {{if $f.InBand}}sb-pill--ok{{else}}sb-pill--danger{{end}}" style="margin:0.12rem;">{{fmtMHz $f.FreqHz}}{{if eq $f.Role "control"}} (ctrl){{end}}</span>
                 {{end}}
-              </td>
-            </tr>
-            {{end}}
+              {{else}}
+                {{range $site := $sys.Channels}}
+                  {{range $ch := $site.Channels}}
+                  <span class="sb-pill {{statusClass $ch.State}}" style="margin:0.12rem;">{{fmtMHz $ch.FreqHz}} ({{$ch.Role}})</span>
+                  {{end}}
+                {{end}}
+              {{end}}
+            </td>
+          </tr>
           {{end}}
         </tbody>
       </table>

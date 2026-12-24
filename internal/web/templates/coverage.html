@@ -60,8 +60,8 @@
         <tr>
           <th scope="col">System</th>
           <th scope="col">Site</th>
-          <th scope="col">Status</th>
-          <th scope="col">Configured frequencies</th>
+          <th scope="col">Passband</th>
+          <th scope="col">Frequencies (green = in band, red = out of band)</th>
         </tr>
       </thead>
       <tbody>
@@ -69,10 +69,16 @@
         <tr>
           <td class="sb-mono"><strong><a href="/radio/coverage?system={{.SystemSlug}}&window={{$win}}">{{.SystemName}}</a></strong> <span class="sb-muted">({{.Protocol}})</span></td>
           <td class="sb-mono">{{.SiteName}}</td>
-          <td>{{if .Active}}<span class="sb-pill sb-pill--ok">monitored</span>{{else}}<span class="sb-pill sb-pill--info">inactive</span>{{end}}</td>
+          <td style="white-space:nowrap;">
+            {{if .Active}}
+            <span class="sb-pill {{if eq .InBandCount .TotalCount}}sb-pill--ok{{else if gt .InBandCount 0}}sb-pill--warn{{else}}sb-pill--danger{{end}}">{{.InBandCount}} / {{.TotalCount}} in band</span>
+            {{else}}
+            <span class="sb-pill sb-pill--info">no active SDR</span>
+            {{end}}
+          </td>
           <td class="sb-mono">
-            {{range .KnownFreqsHz}}
-            <span class="sb-pill" style="margin:0.1rem;">{{fmtMHz .}}</span>
+            {{range .Freqs}}
+            <span class="sb-pill {{if not .HasSDR}}sb-pill--info{{else if .InBand}}sb-pill--ok{{else}}sb-pill--danger{{end}}" style="margin:0.12rem;">{{fmtMHz .FreqHz}}{{if eq .Role "control"}} (ctrl){{end}}</span>
             {{end}}
           </td>
         </tr>

@@ -62,6 +62,16 @@ type CollectorSystemView struct {
 	SystemSlug  string
 	DisplayName string
 	Channels    []CollectorSiteChannels
+	KnownFreqs  []FreqBandStatus
+	InBandCount int
+	TotalCount  int
+}
+
+type FreqBandStatus struct {
+	FreqHz  int64
+	Role    string // "control" or "voice"
+	InBand  bool
+	HasSDR  bool
 }
 
 type CollectorSiteChannels struct {
@@ -364,7 +374,11 @@ func (s *Server) listCollectors(ctx context.Context) ([]CollectorView, error) {
 
 	for i := range cols {
 		sRows, err := s.pool.Query(ctx, `
-			SELECT s.id, s.slug, s.display_name, cs.channels
+			SELECT s.id, s.slug, s.display_name, cs.channels,
+			       COALESCE(
+			         (SELECT array_agg(DISTINCT f ORDER BY f) FROM sites st, unnest(st.known_frequencies_hz) f WHERE st.system_id = s.id),
+			         '{}'::bigint[]
+			       )
 			FROM collector_systems cs
 			JOIN systems s ON s.id = cs.system_id
 			WHERE cs.collector_id = $1
@@ -376,8 +390,35 @@ func (s *Server) listCollectors(ctx context.Context) ([]CollectorView, error) {
 		for sRows.Next() {
 			var cs CollectorSystemView
 			var chRaw []byte
-			if err := sRows.Scan(&cs.SystemID, &cs.SystemSlug, &cs.DisplayName, &chRaw); err == nil {
+			var knownFreqs []int64
+			if err := sRows.Scan(&cs.SystemID, &cs.SystemSlug, &cs.DisplayName, &chRaw, &knownFreqs); err == nil {
 				_ = json.Unmarshal(chRaw, &cs.Channels)
+				ctrlSet := make(map[int64]bool)
+				for _, siteCh := range cs.Channels {
+					for _, ch := range siteCh.Channels {
+						if ch.Role == "control" {
+							ctrlSet[ch.FreqHz] = true
+						}
+					}
+				}
+				hasWindow := cols[i].MaxHz > cols[i].MinHz
+				for _, f := range knownFreqs {
+					role := "voice"
+					if ctrlSet[f] {
+						role = "control"
+					}
+					inBand := hasWindow && f >= cols[i].MinHz && f <= cols[i].MaxHz
+					if inBand {
+						cs.InBandCount++
+					}
+					cs.TotalCount++
+					cs.KnownFreqs = append(cs.KnownFreqs, FreqBandStatus{
+						FreqHz: f,
+						Role:   role,
+						InBand: inBand,
+						HasSDR: hasWindow,
+					})
+				}
 				cols[i].Systems = append(cols[i].Systems, cs)
 			}
 		}
@@ -410,24 +451,40 @@ type SiteFreqSummary struct {
 	SiteName         string
 	Active           bool
 	ControlChannelHz *int64
-	KnownFreqsHz     []int64
+	Freqs            []FreqBandStatus
+	InBandCount      int
+	TotalCount       int
 }
 
 func (s *Server) listConfiguredSiteFreqs(ctx context.Context, systemSlug string) ([]SiteFreqSummary, error) {
+	// Load online collector passbands per system_id.
+	type band struct{ minHz, maxHz int64 }
+	sysBands := make(map[int64][]band)
+	bRows, err := s.pool.Query(ctx, `
+		SELECT cs.system_id, c.min_hz, c.max_hz
+		FROM collector_systems cs
+		JOIN collectors c ON c.id = cs.collector_id
+		WHERE c.status IN ('online', 'degraded')
+		  AND c.last_heartbeat_at > now() - interval '25 seconds'
+		  AND c.max_hz > c.min_hz
+	`)
+	if err == nil {
+		for bRows.Next() {
+			var sid, lo, hi int64
+			if err := bRows.Scan(&sid, &lo, &hi); err == nil {
+				sysBands[sid] = append(sysBands[sid], band{lo, hi})
+			}
+		}
+		bRows.Close()
+	}
+
 	rows, err := s.pool.Query(ctx, `
-		SELECT s.slug, s.display_name, s.protocol, st.display_name,
-		       EXISTS (
-		           SELECT 1 FROM collector_systems cs
-		           JOIN collectors c ON c.id = cs.collector_id
-		           WHERE cs.system_id = s.id
-		             AND c.status IN ('online', 'degraded')
-		             AND c.last_heartbeat_at > now() - interval '25 seconds'
-		       ) AS active,
+		SELECT s.id, s.slug, s.display_name, s.protocol, st.display_name,
 		       st.control_channel_hz, st.known_frequencies_hz
 		FROM systems s
 		JOIN sites st ON st.system_id = s.id
 		WHERE ($1 = '' OR s.slug = $1)
-		ORDER BY active DESC, s.display_name ASC, st.display_name ASC
+		ORDER BY s.display_name ASC, st.display_name ASC
 	`, systemSlug)
 	if err != nil {
 		return nil, err
@@ -435,8 +492,35 @@ func (s *Server) listConfiguredSiteFreqs(ctx context.Context, systemSlug string)
 	defer rows.Close()
 	var out []SiteFreqSummary
 	for rows.Next() {
+		var sysID int64
 		var r SiteFreqSummary
-		if err := rows.Scan(&r.SystemSlug, &r.SystemName, &r.Protocol, &r.SiteName, &r.Active, &r.ControlChannelHz, &r.KnownFreqsHz); err == nil {
+		var rawFreqs []int64
+		if err := rows.Scan(&sysID, &r.SystemSlug, &r.SystemName, &r.Protocol, &r.SiteName, &r.ControlChannelHz, &rawFreqs); err == nil {
+			bands := sysBands[sysID]
+			r.Active = len(bands) > 0
+			for _, f := range rawFreqs {
+				inBand := false
+				for _, b := range bands {
+					if f >= b.minHz && f <= b.maxHz {
+						inBand = true
+						break
+					}
+				}
+				role := "voice"
+				if r.ControlChannelHz != nil && *r.ControlChannelHz == f {
+					role = "control"
+				}
+				if inBand {
+					r.InBandCount++
+				}
+				r.TotalCount++
+				r.Freqs = append(r.Freqs, FreqBandStatus{
+					FreqHz: f,
+					Role:   role,
+					InBand: inBand,
+					HasSDR: r.Active,
+				})
+			}
 			out = append(out, r)
 		}
 	}
@@ -461,15 +545,22 @@ func (s *Server) loadCoverage(ctx context.Context, systemSlug string, window str
 	}
 
 	fRows, err := s.pool.Query(ctx, `
+		WITH combined AS (
+			SELECT freq_hz, true AS is_clear, false AS is_enc, true AS in_win
+			FROM calls
+			WHERE started_at >= now() - $1::interval AND ($2 = 0 OR system_id = $2)
+			UNION ALL
+			SELECT freq_hz, (clear_observed OR call_id IS NOT NULL), encrypted_observed, in_window
+			FROM radio_events
+			WHERE call_id IS NULL AND occurred_at >= now() - $1::interval AND ($2 = 0 OR system_id = $2)
+		)
 		SELECT freq_hz,
 		       COUNT(*),
-		       COUNT(*) FILTER (WHERE clear_observed OR call_id IS NOT NULL),
-		       COUNT(*) FILTER (WHERE encrypted_observed),
-		       COUNT(*) FILTER (WHERE in_window),
-		       COUNT(*) FILTER (WHERE NOT in_window)
-		FROM radio_events
-		WHERE occurred_at >= now() - $1::interval
-		  AND ($2 = 0 OR system_id = $2)
+		       COUNT(*) FILTER (WHERE is_clear),
+		       COUNT(*) FILTER (WHERE is_enc),
+		       COUNT(*) FILTER (WHERE in_win),
+		       COUNT(*) FILTER (WHERE NOT in_win)
+		FROM combined
 		GROUP BY freq_hz
 		ORDER BY COUNT(*) DESC, freq_hz ASC
 		LIMIT 64
@@ -487,14 +578,21 @@ func (s *Server) loadCoverage(ctx context.Context, systemSlug string, window str
 	fRows.Close()
 
 	bRows, err := s.pool.Query(ctx, `
-		SELECT date_bin($1::interval, occurred_at, TIMESTAMPTZ '2020-01-01 00:00:00+00') AS b,
-		       COUNT(*) FILTER (WHERE call_id IS NOT NULL),
-		       COUNT(*) FILTER (WHERE call_id IS NULL AND encrypted_observed),
-		       COUNT(*) FILTER (WHERE call_id IS NULL AND NOT encrypted_observed AND NOT in_window),
-		       COUNT(*) FILTER (WHERE call_id IS NULL AND NOT encrypted_observed AND in_window)
-		FROM radio_events
-		WHERE occurred_at >= now() - $2::interval
-		  AND ($3 = 0 OR system_id = $3)
+		WITH combined AS (
+			SELECT started_at AS ts, true AS is_rec, false AS is_enc, true AS in_win
+			FROM calls
+			WHERE started_at >= now() - $2::interval AND ($3 = 0 OR system_id = $3)
+			UNION ALL
+			SELECT occurred_at AS ts, false AS is_rec, encrypted_observed AS is_enc, in_window AS in_win
+			FROM radio_events
+			WHERE call_id IS NULL AND occurred_at >= now() - $2::interval AND ($3 = 0 OR system_id = $3)
+		)
+		SELECT date_bin($1::interval, ts, TIMESTAMPTZ '2020-01-01 00:00:00+00') AS b,
+		       COUNT(*) FILTER (WHERE is_rec),
+		       COUNT(*) FILTER (WHERE NOT is_rec AND is_enc),
+		       COUNT(*) FILTER (WHERE NOT is_rec AND NOT is_enc AND NOT in_win),
+		       COUNT(*) FILTER (WHERE NOT is_rec AND NOT is_enc AND in_win)
+		FROM combined
 		GROUP BY b
 		ORDER BY b ASC
 	`, binSize, interval, sysID)

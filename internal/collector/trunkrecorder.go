@@ -54,6 +54,8 @@ type trCallJSON struct {
 	FreqError       int32  `json:"freq_error"`
 	StartTime       int64  `json:"start_time"`
 	StopTime        int64  `json:"stop_time"`
+	StartTimeMs     int64  `json:"start_time_ms"`
+	StopTimeMs      int64  `json:"stop_time_ms"`
 	CallLength      int    `json:"call_length"`
 	Talkgroup       int32  `json:"talkgroup"`
 	TalkgroupTag    string `json:"talkgroup_tag"`
@@ -160,8 +162,19 @@ func RunTrunkRecorderAdapter(ctx context.Context, cfg TrunkRecorderConfig, outbo
 				continue
 			}
 
-			startedAt := time.Unix(meta.StartTime, 0).UTC()
-			endedAt := time.Unix(meta.StopTime, 0).UTC()
+			var startedAt, endedAt time.Time
+			if meta.StartTimeMs > 1_000_000_000_000 {
+				startedAt = time.UnixMilli(meta.StartTimeMs).UTC()
+			} else if meta.StartTime > 1_000_000_000 {
+				startedAt = time.Unix(meta.StartTime, 0).UTC()
+			} else {
+				startedAt = c.modTime.UTC()
+			}
+			if meta.StopTimeMs > 1_000_000_000_000 {
+				endedAt = time.UnixMilli(meta.StopTimeMs).UTC()
+			} else if meta.StopTime > 1_000_000_000 {
+				endedAt = time.Unix(meta.StopTime, 0).UTC()
+			}
 			if !endedAt.After(startedAt) {
 				dur := max(1, meta.CallLength)
 				endedAt = startedAt.Add(time.Duration(dur) * time.Second)
