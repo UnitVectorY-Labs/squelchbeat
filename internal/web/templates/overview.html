@@ -1,0 +1,143 @@
+{{define "content"}}
+{{$stats := .Data.Stats}}
+{{$collectors := .Data.Collectors}}
+{{$recent := .Data.Recent}}
+
+<div class="uvy-page-header" style="display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+  <div>
+    <h1>Monitor</h1>
+    <p class="uvy-lead">Live reception, processing pipeline health, and recent transmissions.</p>
+  </div>
+  <form method="get" action="/" class="uvy-toolbar" style="margin:0;">
+    <label class="sr-only" for="sys-filter">Filter by system</label>
+    <select id="sys-filter" name="system" class="uvy-input uvy-input--mono" onchange="this.form.submit()">
+      <option value="">All systems</option>
+      {{range .Systems}}
+      <option value="{{.Slug}}"{{if eq $.SystemSlug .Slug}} selected{{end}}>{{.DisplayName}} ({{.Protocol}})</option>
+      {{end}}
+    </select>
+  </form>
+</div>
+
+<nav class="sb-subnav" aria-label="Monitor views">
+  <a href="/{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}" aria-current="page">Overview</a>
+  <a href="/radio/collectors">Receivers</a>
+  <a href="/radio/coverage{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}">Coverage</a>
+</nav>
+
+{{if $stats.STTPausedReason}}
+<div class="uvy-alert uvy-alert--warn" style="margin-bottom:1.25rem;">
+  <strong>STT provider paused:</strong> {{$stats.STTPausedReason}} — recordings remain playable while transcription retries automatically.
+</div>
+{{end}}
+
+<div class="uvy-stats" style="margin-bottom:1.5rem;">
+  <div class="uvy-stat">
+    <div class="uvy-stat-label">Playable calls</div>
+    <div class="uvy-stat-value sb-mono">{{$stats.PlayableCalls}}</div>
+    <div class="uvy-stat-note sb-mono">{{$stats.DeadAirCalls}} dead air filtered</div>
+  </div>
+  <div class="uvy-stat">
+    <div class="uvy-stat-label">Transcribed</div>
+    <div class="uvy-stat-value sb-mono">{{$stats.TranscribedCalls}}</div>
+    <div class="uvy-stat-note sb-mono">{{$stats.PendingSTT}} queued STT · {{$stats.PendingAudio}} pending DSP</div>
+  </div>
+  <div class="uvy-stat">
+    <div class="uvy-stat-label">Online receivers</div>
+    <div class="uvy-stat-value sb-mono">{{$stats.OnlineCollectors}} / {{$stats.TotalCollectors}}</div>
+    <div class="uvy-stat-note sb-mono">{{$stats.ActiveTalkgroups}} active talkgroups</div>
+  </div>
+  <div class="uvy-stat">
+    <div class="uvy-stat-label">Encrypted events</div>
+    <div class="uvy-stat-value sb-mono">{{$stats.EncryptedEvents}}</div>
+    <div class="uvy-stat-note sb-mono">{{$stats.DeadJobs}} failed jobs</div>
+  </div>
+</div>
+
+<div class="uvy-panel" style="margin-bottom:1.5rem;">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+    <h2 style="margin:0;">Receivers</h2>
+    <a class="uvy-button" href="/radio/collectors">View all</a>
+  </div>
+  {{if not $collectors}}
+  <p class="sb-muted">No collectors provisioned yet. Run <code>squelchbeat migrate --registry</code> to register receivers.</p>
+  {{else}}
+  <div class="table-wrap" tabindex="0">
+    <table class="uvy-table">
+      <thead>
+        <tr>
+          <th>Receiver</th>
+          <th>Status</th>
+          <th>Device</th>
+          <th>Passband</th>
+          <th>Last heartbeat</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range $collectors}}
+        <tr>
+          <td class="sb-mono"><strong>{{.Name}}</strong><div class="sb-muted" style="font-size:0.75rem;">{{.ID}}</div></td>
+          <td><span class="sb-pill {{statusClass .LiveStatus}}">{{.LiveStatus}}</span></td>
+          <td class="sb-mono">{{.Device}}</td>
+          <td class="sb-mono">{{fmtMHz .MinHz}} – {{fmtMHz .MaxHz}}</td>
+          <td class="sb-mono">{{fmtAgo .LastHeartbeatAt}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+</div>
+
+<div class="uvy-panel">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+    <h2 style="margin:0;">Recent transmissions</h2>
+    <a class="uvy-button" href="/recordings{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}">All recordings</a>
+  </div>
+  {{if not $recent}}
+  <p class="sb-muted">No recordings ingested yet.</p>
+  {{else}}
+  <div class="table-wrap" tabindex="0">
+    <table class="uvy-table">
+      <thead>
+        <tr>
+          <th>Time (UTC)</th>
+          {{if not $.SystemSlug}}<th>System</th>{{end}}
+          <th>Talkgroup</th>
+          <th>Duration</th>
+          <th>Transcript</th>
+          <th>Play</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range $recent}}
+        <tr>
+          <td class="sb-mono" style="white-space:nowrap;">{{fmtTimeShort .StartedAt}}</td>
+          {{if not $.SystemSlug}}<td class="sb-mono">{{.SystemName}}</td>{{end}}
+          <td class="sb-mono"><a href="/chat/tg/{{.TalkgroupID}}">{{.TalkgroupLabel}}</a></td>
+          <td class="sb-mono">{{fmtDur .CroppedDurationMs}}</td>
+          <td><p class="sb-transcript">{{if .Transcript}}{{.Transcript}}{{else}}<span class="sb-muted">{{.STTStatus}}</span>{{end}}</p></td>
+          <td>
+            {{if .HasCroppedAudio}}
+            <button type="button" class="uvy-button" data-play-btn
+                    data-call-id="{{.ID}}"
+                    data-audio-url="/audio/calls/{{.ID}}/cropped"
+                    data-raw-url="{{if .HasRawAudio}}/audio/calls/{{.ID}}/raw{{end}}"
+                    data-play-title="{{.TalkgroupLabel}}"
+                    data-play-sub="{{fmtUTC .StartedAt}} · {{fmtDur .CroppedDurationMs}}">Play</button>
+            {{else if .HasRawAudio}}
+            <button type="button" class="uvy-button" data-play-btn
+                    data-call-id="{{.ID}}"
+                    data-audio-url="/audio/calls/{{.ID}}/raw"
+                    data-play-title="{{.TalkgroupLabel}} (raw)"
+                    data-play-sub="{{fmtUTC .StartedAt}}">Raw</button>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+</div>
+{{end}}

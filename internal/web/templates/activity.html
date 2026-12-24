@@ -1,0 +1,66 @@
+{{define "content"}}
+{{$events := .Data.Events}}
+{{$state := .Data.State}}
+
+<div class="uvy-page-header">
+  <h1>Activity</h1>
+  <p class="uvy-lead">RF control-channel grants, encrypted attempts, out-of-band misses, and signal telemetry.</p>
+</div>
+
+<form method="get" action="/activity" class="uvy-toolbar" style="margin-bottom:1.25rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+  <select name="system" class="uvy-input uvy-input--mono">
+    <option value="">All systems</option>
+    {{range .Systems}}
+    <option value="{{.Slug}}"{{if eq $.SystemSlug .Slug}} selected{{end}}>{{.DisplayName}}</option>
+    {{end}}
+  </select>
+  <select name="state" class="uvy-input uvy-input--mono">
+    <option value="">All capture states</option>
+    <option value="complete"{{if eq $state "complete"}} selected{{end}}>Complete</option>
+    <option value="observing"{{if eq $state "observing"}} selected{{end}}>Observing</option>
+    <option value="unavailable"{{if eq $state "unavailable"}} selected{{end}}>Unavailable</option>
+  </select>
+  <button type="submit" class="uvy-button uvy-button--primary">Filter</button>
+  {{if or .SystemSlug $state .Data.TGID}}
+  <a class="uvy-button" href="/activity">Reset</a>
+  {{end}}
+</form>
+
+<div class="uvy-panel">
+  {{if not $events}}
+  <p class="sb-muted">No RF signal events recorded yet.</p>
+  {{else}}
+  <div class="table-wrap" tabindex="0">
+    <table class="uvy-table">
+      <thead>
+        <tr>
+          <th>Time (UTC)</th>
+          {{if not .SystemSlug}}<th>System</th>{{end}}
+          <th>Talkgroup</th>
+          <th>Frequency</th>
+          <th>Speaker</th>
+          <th>Status</th>
+          <th>Collector</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range $events}}
+        <tr>
+          <td class="sb-mono" style="white-space:nowrap;">{{fmtUTC .OccurredAt}}</td>
+          {{if not $.SystemSlug}}<td class="sb-mono">{{.SystemName}}</td>{{end}}
+          <td class="sb-mono"><a href="/talkgroups/{{.TalkgroupID}}">{{.TalkgroupLabel}}</a></td>
+          <td class="sb-mono">{{fmtMHz .FreqHz}}</td>
+          <td class="sb-mono">{{if .UnitID}}<a href="/speakers/{{.UnitID}}">{{.SpeakerLabel}}</a>{{else if .SpeakerLabel}}{{.SpeakerLabel}}{{else}}—{{end}}</td>
+          <td>
+            <span class="sb-pill {{statusClass .DerivedStatus}}">{{.DerivedStatus}}</span>
+            {{if .EncryptionAlg}}<span class="sb-mono sb-muted" style="font-size:0.75rem;margin-left:0.25rem;">{{.EncryptionAlg}}</span>{{end}}
+          </td>
+          <td class="sb-mono sb-muted">{{.CollectorID}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+</div>
+{{end}}

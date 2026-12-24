@@ -1,0 +1,144 @@
+{{define "content"}}
+{{$f := .Data.Filter}}
+{{$calls := .Data.Calls}}
+{{$total := .Data.Total}}
+{{$totalPages := .Data.TotalPages}}
+
+<div class="uvy-page-header">
+  <h1>Recordings</h1>
+  <p class="uvy-lead">Searchable archive of clear audio transmissions with full-text transcript search and per-turn playback.</p>
+</div>
+
+<form method="get" action="/recordings" class="uvy-toolbar" style="margin-bottom:1.25rem;display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+  <label class="sr-only" for="rec-q">Search transcripts</label>
+  <input id="rec-q" class="uvy-input" type="search" name="q" value="{{$f.Query}}" placeholder="Search transcripts…" style="flex:1;min-width:14rem;">
+  <select name="system" class="uvy-input uvy-input--mono">
+    <option value="">All systems</option>
+    {{range .Systems}}
+    <option value="{{.Slug}}"{{if eq $f.SystemSlug .Slug}} selected{{end}}>{{.DisplayName}}</option>
+    {{end}}
+  </select>
+  <label class="sb-mono" style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.8125rem;">
+    <input type="checkbox" name="multi" value="1"{{if $f.MultiOnly}} checked{{end}}> Multi-turn
+  </label>
+  <label class="sb-mono" style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.8125rem;">
+    <input type="checkbox" name="dead" value="1"{{if $f.IncludeDead}} checked{{end}}> Include dead air
+  </label>
+  <button type="submit" class="uvy-button uvy-button--primary">Filter</button>
+  {{if or $f.Query $f.SystemSlug $f.TGID $f.UnitID $f.MultiOnly $f.IncludeDead}}
+  <a class="uvy-button" href="/recordings">Reset</a>
+  {{end}}
+</form>
+
+<div class="sb-mono sb-muted" style="font-size:0.8125rem;margin-bottom:0.75rem;">
+  Showing {{len $calls}} of {{$total}} recordings (page {{$f.Page}} of {{$totalPages}})
+</div>
+
+<div class="uvy-panel">
+  {{if not $calls}}
+  <p class="sb-muted">No recordings match the current filters.</p>
+  {{else}}
+  <div class="table-wrap" tabindex="0">
+    <table class="uvy-table record-table">
+      <thead>
+        <tr>
+          <th>Time (UTC)</th>
+          {{if not $f.SystemSlug}}<th>System</th>{{end}}
+          <th>Talkgroup</th>
+          <th>Audio</th>
+          <th>Transcript &amp; turns</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range $c := $calls}}
+        <tr>
+          <td class="sb-mono" style="white-space:nowrap;">
+            <time datetime="{{fmtISO $c.StartedAt}}">{{fmtUTC $c.StartedAt}}</time>
+            <div class="sb-muted" style="font-size:0.75rem;">{{fmtMHz $c.FreqHz}} · {{$c.Protocol}}</div>
+          </td>
+          {{if not $f.SystemSlug}}
+          <td class="sb-mono">{{$c.SystemName}}</td>
+          {{end}}
+          <td class="sb-mono">
+            <a href="/chat/tg/{{$c.TalkgroupID}}"><strong>{{$c.TalkgroupLabel}}</strong></a>
+            <div class="sb-muted" style="font-size:0.75rem;">TG {{$c.TalkgroupNum}}{{if $c.Category}} · {{$c.Category}}{{end}}</div>
+          </td>
+          <td class="sb-mono" style="white-space:nowrap;">
+            {{if $c.IsDeadAir}}
+            <span class="sb-pill sb-pill--info">dead air</span>
+            {{else}}
+            <div>{{fmtDur $c.CroppedDurationMs}}</div>
+            <div class="sb-muted" style="font-size:0.75rem;">raw {{fmtDur $c.RawDurationMs}}</div>
+            {{end}}
+          </td>
+          <td>
+            {{if $c.Transcript}}
+            <p class="sb-transcript">{{$c.Transcript}}</p>
+            {{else}}
+            <span class="sb-pill {{statusClass $c.STTStatus}}">{{$c.STTStatus}}</span>
+            {{end}}
+            {{if gt (len $c.Turns) 1}}
+            <details style="margin-top:0.4rem;">
+              <summary class="sb-mono sb-muted" style="font-size:0.75rem;cursor:pointer;">{{len $c.Turns}} speaker turns</summary>
+              <ul style="list-style:none;padding:0.4rem 0 0;margin:0;">
+                {{range $t := $c.Turns}}
+                <li style="padding:0.25rem 0;border-top:1px solid var(--uvy-border);font-size:0.8125rem;">
+                  <span class="sb-mono"><strong>{{$t.SpeakerLabel}}</strong> ({{fmtDur $t.CroppedDurationMs}})</span>
+                  {{if not $t.IsDeadAir}}
+                  <button type="button" class="uvy-button" style="padding:0.1rem 0.4rem;font-size:0.75rem;margin-left:0.35rem;"
+                          data-play-btn data-turn-id="{{$t.ID}}" data-audio-url="{{$t.AudioURL}}"
+                          data-play-title="{{$t.SpeakerLabel}} · {{$c.TalkgroupLabel}}"
+                          data-play-sub="{{fmtUTC $t.TurnStartedAt}}">Play</button>
+                  {{end}}
+                  {{if $t.Transcript}}<div class="sb-transcript" style="margin-top:0.15rem;">{{$t.Transcript}}</div>{{end}}
+                </li>
+                {{end}}
+              </ul>
+            </details>
+            {{end}}
+          </td>
+          <td style="white-space:nowrap;">
+            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+              {{if $c.HasCroppedAudio}}
+              <button type="button" class="uvy-button" data-play-btn
+                      data-call-id="{{$c.ID}}"
+                      data-audio-url="/audio/calls/{{$c.ID}}/cropped"
+                      data-raw-url="{{if $c.HasRawAudio}}/audio/calls/{{$c.ID}}/raw{{end}}"
+                      data-play-title="{{$c.TalkgroupLabel}}"
+                      data-play-sub="{{fmtUTC $c.StartedAt}} · {{fmtDur $c.CroppedDurationMs}}">Play</button>
+              {{else if $c.HasRawAudio}}
+              <button type="button" class="uvy-button" data-play-btn
+                      data-call-id="{{$c.ID}}"
+                      data-audio-url="/audio/calls/{{$c.ID}}/raw"
+                      data-play-title="{{$c.TalkgroupLabel}} (raw)"
+                      data-play-sub="{{fmtUTC $c.StartedAt}}">Raw</button>
+              {{end}}
+              {{if $.AdminEnabled}}
+              <button type="button" class="uvy-button" data-admin-action="retranscribe" data-call-id="{{$c.ID}}" data-csrf="{{$.CSRFToken}}">Re-STT</button>
+              {{if $c.HasRawAudio}}
+              <button type="button" class="uvy-button" data-admin-action="recrop" data-call-id="{{$c.ID}}" data-csrf="{{$.CSRFToken}}">Re-crop</button>
+              {{end}}
+              {{end}}
+            </div>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+</div>
+
+{{if gt $totalPages 1}}
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:1rem;">
+  {{if gt $f.Page 1}}
+  <a class="uvy-button" href="/recordings?page={{sub $f.Page 1}}&q={{$f.Query}}&system={{$f.SystemSlug}}{{if $f.MultiOnly}}&multi=1{{end}}{{if $f.IncludeDead}}&dead=1{{end}}">Previous</a>
+  {{else}}<span></span>{{end}}
+  <span class="sb-mono sb-muted">Page {{$f.Page}} / {{$totalPages}}</span>
+  {{if lt $f.Page $totalPages}}
+  <a class="uvy-button" href="/recordings?page={{add $f.Page 1}}&q={{$f.Query}}&system={{$f.SystemSlug}}{{if $f.MultiOnly}}&multi=1{{end}}{{if $f.IncludeDead}}&dead=1{{end}}">Next</a>
+  {{else}}<span></span>{{end}}
+</div>
+{{end}}
+{{end}}

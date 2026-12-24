@@ -1,0 +1,58 @@
+{{define "content"}}
+{{$sp := .Data.Speaker}}
+{{$tgs := .Data.Talkgroups}}
+{{$turns := .Data.Turns}}
+
+<div class="uvy-page-header" style="display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+  <div>
+    <h1>{{$sp.DisplayName}}</h1>
+    <p class="uvy-lead sb-mono">{{$sp.SystemName}} · {{$sp.IdentityKind}} {{$sp.IdentityValue}}</p>
+  </div>
+  <div style="display:flex;gap:0.5rem;">
+    <a class="uvy-button" href="/chat/speaker/{{$sp.ID}}">Chat profile</a>
+    <a class="uvy-button" href="/recordings?unit={{$sp.ID}}">Recordings</a>
+  </div>
+</div>
+
+<div class="uvy-panel" style="margin-bottom:1.5rem;">
+  <dl class="uvy-kv">
+    <div><dt>System</dt><dd class="sb-mono">{{$sp.SystemName}}</dd></div>
+    <div><dt>Identity</dt><dd class="sb-mono">{{$sp.IdentityKind}}: {{$sp.IdentityValue}}</dd></div>
+    <div><dt>Alias</dt><dd class="sb-mono">{{if $sp.Alias}}{{$sp.Alias}} ({{$sp.AliasSource}}){{else}}—{{end}}</dd></div>
+    <div><dt>Playable turns</dt><dd class="sb-mono">{{$sp.TurnCount}}</dd></div>
+    <div><dt>Total airtime</dt><dd class="sb-mono">{{fmtDur64 $sp.AirtimeMs}}</dd></div>
+    <div><dt>First / Last seen</dt><dd class="sb-mono">{{fmtUTC $sp.FirstSeenAt}} — {{fmtUTC $sp.LastSeenAt}}</dd></div>
+  </dl>
+  {{if $tgs}}
+  <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:1rem;">
+    {{range $tgs}}
+    <a class="sb-pill" href="/chat/tg/{{.ID}}"># {{.DisplayTitle}} ({{.RecentCount}})</a>
+    {{end}}
+  </div>
+  {{end}}
+</div>
+
+<div class="uvy-panel">
+  <h2 style="margin-top:0;">Recent transmissions</h2>
+  {{if not $turns}}
+  <p class="sb-muted">No playable turns recorded for this speaker.</p>
+  {{else}}
+  <ul class="sb-msg-list">
+    {{range $turns}}
+    <li class="sb-msg" tabindex="0" data-turn-id="{{.ItemID}}" data-audio-url="{{.AudioURL}}"
+        data-play-title="{{$sp.DisplayName}} · {{.SpeakerLabel}}" data-play-sub="{{fmtUTC .OccurredAt}} · {{fmtDur .DurationMs}}">
+      <div class="sb-identicon" aria-hidden="true">#</div>
+      <div>
+        <div class="sb-msg-head">
+          <a class="sb-msg-speaker" href="/chat/tg/{{.TalkgroupID}}"># {{.SpeakerLabel}}</a>
+          <time class="sb-msg-time" datetime="{{fmtISO .OccurredAt}}">{{fmtUTC .OccurredAt}}</time>
+          <span class="sb-msg-dur">{{fmtDur .DurationMs}}</span>
+        </div>
+        <p class="sb-transcript">{{if .Transcript}}{{.Transcript}}{{else}}<span class="sb-muted">(Click to play audio)</span>{{end}}</p>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{end}}
+</div>
+{{end}}

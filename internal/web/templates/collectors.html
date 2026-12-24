@@ -1,0 +1,83 @@
+{{define "content"}}
+{{$collectors := .Data.Collectors}}
+
+<div class="uvy-page-header">
+  <h1>Receivers</h1>
+  <p class="uvy-lead">Hardware-bound SDR collectors, passband windows, and durable outbox health.</p>
+</div>
+
+<nav class="sb-subnav" aria-label="Monitor views">
+  <a href="/">Overview</a>
+  <a href="/radio/collectors" aria-current="page">Receivers</a>
+  <a href="/radio/coverage">Coverage</a>
+</nav>
+
+{{if not $collectors}}
+<div class="uvy-panel">
+  <p class="sb-muted">No SDR collectors are registered yet.</p>
+</div>
+{{end}}
+
+{{range $c := $collectors}}
+<div class="uvy-panel" style="margin-bottom:1rem;">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+    <div>
+      <h2 style="margin:0;">{{$c.Name}}</h2>
+      <div class="sb-mono sb-muted" style="font-size:0.8125rem;">{{$c.ID}} · {{$c.Host}} · {{$c.CollectorType}} ({{$c.Mode}})</div>
+    </div>
+    <span class="sb-pill {{statusClass $c.LiveStatus}}">{{$c.LiveStatus}}</span>
+  </div>
+
+  <dl class="uvy-kv">
+    <div><dt>Device</dt><dd class="sb-mono">{{$c.Device}}</dd></div>
+    <div><dt>Center / Rate</dt><dd class="sb-mono">{{fmtMHz $c.CenterHz}} · {{fmtMHz $c.SampleRateHz}}</dd></div>
+    <div><dt>Usable passband</dt><dd class="sb-mono">{{fmtMHz $c.MinHz}} – {{fmtMHz $c.MaxHz}}</dd></div>
+    <div><dt>Last heartbeat</dt><dd class="sb-mono">{{fmtOptTime $c.LastHeartbeatAt}} ({{fmtAgo $c.LastHeartbeatAt}})</dd></div>
+    {{if $c.ProfileName}}<div><dt>Profile</dt><dd class="sb-mono">{{$c.ProfileName}}</dd></div>{{end}}
+    {{if $c.OutboxMetrics}}
+    <div>
+      <dt>Local outbox</dt>
+      <dd class="sb-mono">
+        pending calls: {{index $c.OutboxMetrics "pending_calls"}},
+        events: {{index $c.OutboxMetrics "pending_events"}},
+        quarantined: {{index $c.OutboxMetrics "quarantined_items"}},
+        dropped: {{index $c.OutboxMetrics "dropped_items"}}
+      </dd>
+    </div>
+    {{end}}
+  </dl>
+
+  {{if $c.Systems}}
+  <div style="margin-top:1rem;">
+    <h3 style="font-size:0.875rem;margin-bottom:0.5rem;">Monitored systems</h3>
+    <div class="table-wrap" tabindex="0">
+      <table class="uvy-table">
+        <thead>
+          <tr>
+            <th>System</th>
+            <th>Site</th>
+            <th>Channels</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range $sys := $c.Systems}}
+            {{range $site := $sys.Channels}}
+            <tr>
+              <td class="sb-mono">{{$sys.DisplayName}}</td>
+              <td class="sb-mono">{{if $site.SiteSlug}}{{$site.SiteSlug}}{{else}}—{{end}}</td>
+              <td class="sb-mono">
+                {{range $ch := $site.Channels}}
+                <span class="sb-pill {{statusClass $ch.State}}" style="margin:0.1rem;">{{fmtMHz $ch.FreqHz}} ({{$ch.Role}})</span>
+                {{end}}
+              </td>
+            </tr>
+            {{end}}
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {{end}}
+</div>
+{{end}}
+{{end}}

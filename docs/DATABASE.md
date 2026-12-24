@@ -50,7 +50,7 @@ Registry of monitored and archived radio networks. Operators provision identitie
 | Column | Type | Constraints / Notes |
 |---|---|---|
 | `id` | `BIGINT` | `PRIMARY KEY GENERATED ALWAYS AS IDENTITY` |
-| `slug` | `TEXT` | `UNIQUE NOT NULL` (e.g. `metrosafe`, `oldham`, `ford_ktp`, `lge_dmr`) |
+| `slug` | `TEXT` | `UNIQUE NOT NULL` (e.g. `county_p25`, `metro_transit`, `plant_dmr`, `utility_nxdn`) |
 | `display_name` | `TEXT` | `NOT NULL` |
 | `protocol` | `TEXT` | `NOT NULL` (`p25`, `dmr`, `nxdn48`, `nxdn96`, `ysf`, `analog`, `mixed`) |
 | `system_kind` | `TEXT` | `NOT NULL` (`trunked`, `conventional`) |

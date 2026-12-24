@@ -1,0 +1,83 @@
+{{define "content"}}
+{{$tg := .Data.Talkgroup}}
+{{$calls := .Data.Calls}}
+{{$events := .Data.Events}}
+
+<div class="uvy-page-header" style="display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+  <div>
+    <h1>{{$tg.DisplayTitle}}</h1>
+    <p class="uvy-lead sb-mono">{{$tg.SystemName}} · TG {{$tg.TalkgroupNum}}{{if $tg.Category}} · {{$tg.Category}}{{end}}</p>
+  </div>
+  <div style="display:flex;gap:0.5rem;">
+    <a class="uvy-button uvy-button--primary" href="/chat/tg/{{$tg.ID}}">Open in Chat</a>
+    <a class="uvy-button" href="/recordings?tg={{$tg.ID}}">Recordings</a>
+    <a class="uvy-button" href="/activity?tg={{$tg.ID}}">Activity</a>
+  </div>
+</div>
+
+<div class="uvy-panel" style="margin-bottom:1.5rem;">
+  <dl class="uvy-kv">
+    <div><dt>System</dt><dd class="sb-mono">{{$tg.SystemName}} ({{$tg.SystemSlug}})</dd></div>
+    <div><dt>Talkgroup ID</dt><dd class="sb-mono">{{$tg.TalkgroupNum}}{{if $tg.ChannelKey}} ({{$tg.ChannelKey}}){{end}}</dd></div>
+    <div><dt>Encryption class</dt><dd><span class="sb-pill {{statusClass $tg.CryptoClass}}">{{$tg.CryptoClass}}</span></dd></div>
+    <div><dt>Clear calls</dt><dd class="sb-mono">{{$tg.ClearCallCount}}</dd></div>
+    <div><dt>Encrypted events</dt><dd class="sb-mono">{{$tg.EncryptedEventCount}}</dd></div>
+    <div><dt>Last call</dt><dd class="sb-mono">{{fmtOptTime $tg.LastCallAt}}</dd></div>
+    {{if $tg.Description}}<div><dt>Description</dt><dd>{{$tg.Description}}</dd></div>{{end}}
+  </dl>
+</div>
+
+<div class="uvy-panel" style="margin-bottom:1.5rem;">
+  <h2 style="margin-top:0;">Recent recordings</h2>
+  {{if not $calls}}
+  <p class="sb-muted">No clear recordings for this talkgroup yet.</p>
+  {{else}}
+  <div class="table-wrap" tabindex="0">
+    <table class="uvy-table">
+      <thead>
+        <tr><th>Time (UTC)</th><th>Duration</th><th>Transcript</th><th>Play</th></tr>
+      </thead>
+      <tbody>
+        {{range $calls}}
+        <tr>
+          <td class="sb-mono">{{fmtUTC .StartedAt}}</td>
+          <td class="sb-mono">{{fmtDur .CroppedDurationMs}}</td>
+          <td><p class="sb-transcript">{{if .Transcript}}{{.Transcript}}{{else}}<span class="sb-muted">{{.STTStatus}}</span>{{end}}</p></td>
+          <td>
+            {{if .HasCroppedAudio}}
+            <button type="button" class="uvy-button" data-play-btn data-call-id="{{.ID}}" data-audio-url="/audio/calls/{{.ID}}/cropped" data-play-title="{{$tg.DisplayTitle}}" data-play-sub="{{fmtUTC .StartedAt}}">Play</button>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+</div>
+
+<div class="uvy-panel">
+  <h2 style="margin-top:0;">Recent RF events</h2>
+  {{if not $events}}
+  <p class="sb-muted">No RF signal events recorded.</p>
+  {{else}}
+  <div class="table-wrap" tabindex="0">
+    <table class="uvy-table">
+      <thead>
+        <tr><th>Time (UTC)</th><th>Frequency</th><th>Speaker</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        {{range $events}}
+        <tr>
+          <td class="sb-mono">{{fmtUTC .OccurredAt}}</td>
+          <td class="sb-mono">{{fmtMHz .FreqHz}}</td>
+          <td class="sb-mono">{{if .SpeakerLabel}}{{.SpeakerLabel}}{{else}}—{{end}}</td>
+          <td><span class="sb-pill {{statusClass .DerivedStatus}}">{{.DerivedStatus}}</span></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+</div>
+{{end}}

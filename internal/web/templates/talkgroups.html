@@ -1,0 +1,66 @@
+{{define "content"}}
+{{$tgs := .Data.Talkgroups}}
+
+<div class="uvy-page-header" style="display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+  <div>
+    <h1>Directory</h1>
+    <p class="uvy-lead">System-scoped talkgroups with encryption classification and activity counts.</p>
+  </div>
+  <form method="get" action="/talkgroups" class="uvy-toolbar" style="margin:0;">
+    <select name="system" class="uvy-input uvy-input--mono" onchange="this.form.submit()">
+      <option value="">All systems</option>
+      {{range .Systems}}
+      <option value="{{.Slug}}"{{if eq $.SystemSlug .Slug}} selected{{end}}>{{.DisplayName}}</option>
+      {{end}}
+    </select>
+  </form>
+</div>
+
+<nav class="sb-subnav" aria-label="Directory views">
+  <a href="/talkgroups{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}" aria-current="page">Talkgroups</a>
+  <a href="/speakers{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}">Speakers</a>
+</nav>
+
+<div class="uvy-panel">
+  {{if not $tgs}}
+  <p class="sb-muted">No talkgroups discovered yet.</p>
+  {{else}}
+  <div class="table-wrap" tabindex="0">
+    <table class="uvy-table uvy-table--comparison">
+      <thead>
+        <tr>
+          {{if not .SystemSlug}}<th>System</th>{{end}}
+          <th>Talkgroup</th>
+          <th>Category</th>
+          <th>Encryption</th>
+          <th>Clear calls</th>
+          <th>Encrypted events</th>
+          <th>Last activity</th>
+          <th>Links</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range $tgs}}
+        <tr>
+          {{if not $.SystemSlug}}<td class="sb-mono">{{.SystemName}}</td>{{end}}
+          <td>
+            <a href="/talkgroups/{{.ID}}" class="sb-mono"><strong>{{.DisplayTitle}}</strong></a>
+            <div class="sb-mono sb-muted" style="font-size:0.75rem;">TG {{.TalkgroupNum}}{{if .Description}} · {{.Description}}{{end}}</div>
+          </td>
+          <td class="sb-mono">{{if .Category}}{{.Category}}{{else}}—{{end}}</td>
+          <td><span class="sb-pill {{statusClass .CryptoClass}}">{{.CryptoClass}}</span></td>
+          <td class="sb-mono">{{.ClearCallCount}}</td>
+          <td class="sb-mono">{{.EncryptedEventCount}}</td>
+          <td class="sb-mono">{{fmtAgo .LastCallAt}}</td>
+          <td style="white-space:nowrap;">
+            {{if .LastChatAt}}<a class="uvy-button" href="/chat/tg/{{.ID}}">Chat</a>{{end}}
+            <a class="uvy-button" href="/recordings?tg={{.ID}}">Recordings</a>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+</div>
+{{end}}

@@ -1,0 +1,81 @@
+{{define "content"}}
+{{$win := .Data.Window}}
+{{$freqs := .Data.Freqs}}
+{{$buckets := .Data.Buckets}}
+
+<div class="uvy-page-header" style="display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+  <div>
+    <h1>RF Coverage</h1>
+    <p class="uvy-lead">Grant volume, passband coverage, and per-frequency reception breakdown.</p>
+  </div>
+  <form method="get" action="/radio/coverage" class="uvy-toolbar" style="margin:0;">
+    <select name="system" class="uvy-input uvy-input--mono" onchange="this.form.submit()">
+      <option value="">All systems</option>
+      {{range .Systems}}
+      <option value="{{.Slug}}"{{if eq $.SystemSlug .Slug}} selected{{end}}>{{.DisplayName}}</option>
+      {{end}}
+    </select>
+    <select name="window" class="uvy-input uvy-input--mono" onchange="this.form.submit()">
+      <option value="6h"{{if eq $win "6h"}} selected{{end}}>Last 6 hours</option>
+      <option value="24h"{{if eq $win "24h"}} selected{{end}}>Last 24 hours</option>
+      <option value="7d"{{if eq $win "7d"}} selected{{end}}>Last 7 days</option>
+    </select>
+  </form>
+</div>
+
+<nav class="sb-subnav" aria-label="Monitor views">
+  <a href="/{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}">Overview</a>
+  <a href="/radio/collectors">Receivers</a>
+  <a href="/radio/coverage{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}" aria-current="page">Coverage</a>
+</nav>
+
+<div class="uvy-panel" style="margin-bottom:1.5rem;">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.75rem;">
+    <h2 style="margin:0;">Grant volume ({{$win}})</h2>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+      <span class="sb-pill sb-pill--ok">Recorded</span>
+      <span class="sb-pill sb-pill--danger">Encrypted</span>
+      <span class="sb-pill sb-pill--warn">Out of band</span>
+      <span class="sb-pill sb-pill--info">Other</span>
+    </div>
+  </div>
+  <div class="sb-chart-wrap">
+    <canvas id="coverage-chart" aria-label="Grant volume histogram"></canvas>
+  </div>
+  <script id="coverage-chart-data" type="application/json">{{toJSON $buckets}}</script>
+</div>
+
+<div class="uvy-panel">
+  <h2 style="margin-top:0;">Observed frequencies</h2>
+  {{if not $freqs}}
+  <p class="sb-muted">No RF grant events recorded in this window.</p>
+  {{else}}
+  <div class="table-wrap" tabindex="0">
+    <table class="uvy-table">
+      <thead>
+        <tr>
+          <th>Frequency</th>
+          <th>Total grants</th>
+          <th>Clear</th>
+          <th>Encrypted</th>
+          <th>In passband</th>
+          <th>Out of passband</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range $freqs}}
+        <tr>
+          <td class="sb-mono"><strong>{{fmtMHz .FreqHz}}</strong></td>
+          <td class="sb-mono">{{.TotalGrants}}</td>
+          <td class="sb-mono">{{.ClearGrants}}</td>
+          <td class="sb-mono">{{.EncGrants}}</td>
+          <td class="sb-mono">{{.InWindow}}</td>
+          <td class="sb-mono">{{.OutOfWindow}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+</div>
+{{end}}
