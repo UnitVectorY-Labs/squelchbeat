@@ -197,6 +197,7 @@
     const background = [
       document.querySelector(".site-header"),
       document.querySelector(".workspace"),
+      document.querySelector(".sb-chat-main"),
       document.querySelector("footer"),
     ];
     function setOpen(open, restoreFocus) {
@@ -278,7 +279,7 @@
     });
     setOpen(false, false);
     const search = document.getElementById("nav-search");
-    if (search) {
+    if (search && sidebar.querySelector("nav")) {
       search.closest(".nav-filters").hidden = false;
       search.addEventListener("input", function () {
         let count = 0;
