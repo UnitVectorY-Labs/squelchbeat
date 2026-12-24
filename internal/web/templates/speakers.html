@@ -9,20 +9,12 @@
   </div>
   <form method="get" action="/speakers" class="uvy-toolbar" style="margin:0;display:flex;gap:0.5rem;">
     <input class="uvy-input" type="search" name="q" value="{{$search}}" placeholder="Search radio ID or alias…">
-    <select name="system" class="uvy-input uvy-input--mono">
-      <option value="">All systems</option>
-      {{range .Systems}}
-      <option value="{{.Slug}}"{{if eq $.SystemSlug .Slug}} selected{{end}}>{{.DisplayName}}</option>
-      {{end}}
-    </select>
+    <input type="hidden" name="system" value="{{.SystemSlug}}">
     <button type="submit" class="uvy-button uvy-button--primary">Filter</button>
   </form>
 </div>
 
-<nav class="sb-subnav" aria-label="Directory views">
-  <a href="/talkgroups{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}">Talkgroups</a>
-  <a href="/speakers{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}" aria-current="page">Speakers</a>
-</nav>
+
 
 <div class="uvy-panel">
   {{if not $speakers}}
@@ -32,7 +24,7 @@
     <table class="uvy-table">
       <thead>
         <tr>
-          {{if not .SystemSlug}}<th>System</th>{{end}}
+          <th>System</th>
           <th>Speaker</th>
           <th>Identity</th>
           <th>Turns</th>
@@ -44,11 +36,11 @@
       <tbody>
         {{range $speakers}}
         <tr>
-          {{if not $.SystemSlug}}<td class="sb-mono">{{.SystemName}}</td>{{end}}
+          <td class="sb-mono"><a href="/radio/coverage?system={{.SystemSlug}}">{{.SystemName}}</a></td>
           <td class="sb-mono"><a href="/speakers/{{.ID}}"><strong>{{.DisplayName}}</strong></a></td>
           <td class="sb-mono sb-muted">{{.IdentityKind}}: {{.IdentityValue}}</td>
           <td class="sb-mono">{{.TurnCount}}</td>
-          <td class="sb-mono">{{fmtDur64 .AirtimeMs}}</td>
+          <td class="sb-mono" data-sort="{{.AirtimeMs}}">{{fmtDur64 .AirtimeMs}}</td>
           <td class="sb-mono">{{.TalkgroupCount}}</td>
           <td class="sb-mono">{{fmtUTC .LastSeenAt}}</td>
         </tr>

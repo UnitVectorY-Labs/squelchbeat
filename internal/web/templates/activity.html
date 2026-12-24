@@ -4,17 +4,13 @@
 
 <div class="uvy-page-header">
   <h1>Activity</h1>
-  <p class="uvy-lead">RF control-channel grants, encrypted attempts, out-of-band misses, and signal telemetry.</p>
+  <p class="uvy-lead">Latest 120 signal observations, including recorded calls and encrypted attempts.</p>
 </div>
 
 <form method="get" action="/activity" class="uvy-toolbar" style="margin-bottom:1.25rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
-  <select name="system" class="uvy-input uvy-input--mono">
-    <option value="">All systems</option>
-    {{range .Systems}}
-    <option value="{{.Slug}}"{{if eq $.SystemSlug .Slug}} selected{{end}}>{{.DisplayName}}</option>
-    {{end}}
-  </select>
-  <select name="state" class="uvy-input uvy-input--mono">
+  <input type="hidden" name="system" value="{{.SystemSlug}}">
+  {{if .Data.TGID}}<input type="hidden" name="tg" value="{{.Data.TGID}}">{{end}}
+  <select aria-label="Capture state" name="state" class="uvy-input uvy-input--mono">
     <option value="">All capture states</option>
     <option value="complete"{{if eq $state "complete"}} selected{{end}}>Complete</option>
     <option value="observing"{{if eq $state "observing"}} selected{{end}}>Observing</option>
@@ -34,8 +30,8 @@
     <table class="uvy-table">
       <thead>
         <tr>
+          <th>System</th>
           <th>Time (UTC)</th>
-          {{if not .SystemSlug}}<th>System</th>{{end}}
           <th>Talkgroup</th>
           <th>Frequency</th>
           <th>Speaker</th>
@@ -46,10 +42,10 @@
       <tbody>
         {{range $events}}
         <tr>
+          <td class="sb-mono"><a href="/radio/coverage?system={{.SystemSlug}}">{{.SystemName}}</a></td>
           <td class="sb-mono" style="white-space:nowrap;">{{fmtUTC .OccurredAt}}</td>
-          {{if not $.SystemSlug}}<td class="sb-mono">{{.SystemName}}</td>{{end}}
           <td class="sb-mono"><a href="/talkgroups/{{.TalkgroupID}}">{{.TalkgroupLabel}}</a></td>
-          <td class="sb-mono">{{fmtMHz .FreqHz}}</td>
+          <td class="sb-mono"><a href="/radio/coverage?system={{.SystemSlug}}">{{fmtMHz .FreqHz}}</a></td>
           <td class="sb-mono">{{if .UnitID}}<a href="/speakers/{{.UnitID}}">{{.SpeakerLabel}}</a>{{else if .SpeakerLabel}}{{.SpeakerLabel}}{{else}}—{{end}}</td>
           <td>
             <span class="sb-pill {{statusClass .DerivedStatus}}">{{.DerivedStatus}}</span>

@@ -23,17 +23,18 @@ import (
 
 // TrunkRecorderConfig defines the P25 trunk-recorder adapter settings.
 type TrunkRecorderConfig struct {
-	CollectorID    string
-	CollectorName  string
-	Host           string
-	RecordingsDir  string
-	TrunkConfig    string            // path to trunk-recorder config.json
-	TalkgroupsCSV  string            // optional trunk-recorder talkgroups.csv
-	SystemSlug     string            // default system slug if shortName mapping not set
-	SiteSlug       string            // default site slug
-	SystemMap      map[string]string // trunk-recorder shortName -> canonical system_slug
-	SiteMap        map[string]string // trunk-recorder shortName -> canonical site_slug
-	MaxAgeHours    int               // optional max file age to ingest (0 = unlimited)
+	CollectorID     string
+	CollectorName   string
+	Host            string
+	RecordingsDir   string
+	LogDir, LogZone string
+	TrunkConfig     string            // path to trunk-recorder config.json
+	TalkgroupsCSV   string            // optional trunk-recorder talkgroups.csv
+	SystemSlug      string            // default system slug if shortName mapping not set
+	SiteSlug        string            // default site slug
+	SystemMap       map[string]string // trunk-recorder shortName -> canonical system_slug
+	SiteMap         map[string]string // trunk-recorder shortName -> canonical site_slug
+	MaxAgeHours     int               // optional max file age to ingest (0 = unlimited)
 }
 
 type trConfigJSON struct {
@@ -50,27 +51,27 @@ type trConfigJSON struct {
 }
 
 type trCallJSON struct {
-	Freq            int64  `json:"freq"`
-	FreqError       int32  `json:"freq_error"`
-	StartTime       int64  `json:"start_time"`
-	StopTime        int64  `json:"stop_time"`
-	StartTimeMs     int64  `json:"start_time_ms"`
-	StopTimeMs      int64  `json:"stop_time_ms"`
-	CallLength      int    `json:"call_length"`
-	Talkgroup       int32  `json:"talkgroup"`
-	TalkgroupTag    string `json:"talkgroup_tag"`
-	TalkgroupDesc   string `json:"talkgroup_description"`
-	TalkgroupGroup  string `json:"talkgroup_group"`
-	Emergency       int    `json:"emergency"`
-	Encrypted       int    `json:"encrypted"`
-	ShortName       string `json:"short_name"`
-	CallNum         int64  `json:"call_num"`
-	SrcList         []struct {
-		Src          int64   `json:"src"`
-		Time         int64   `json:"time"`
-		Pos          float64 `json:"pos"`
-		Emergency    int     `json:"emergency"`
-		Tag          string  `json:"tag"`
+	Freq           int64  `json:"freq"`
+	FreqError      int32  `json:"freq_error"`
+	StartTime      int64  `json:"start_time"`
+	StopTime       int64  `json:"stop_time"`
+	StartTimeMs    int64  `json:"start_time_ms"`
+	StopTimeMs     int64  `json:"stop_time_ms"`
+	CallLength     int    `json:"call_length"`
+	Talkgroup      int32  `json:"talkgroup"`
+	TalkgroupTag   string `json:"talkgroup_tag"`
+	TalkgroupDesc  string `json:"talkgroup_description"`
+	TalkgroupGroup string `json:"talkgroup_group"`
+	Emergency      int    `json:"emergency"`
+	Encrypted      int    `json:"encrypted"`
+	ShortName      string `json:"short_name"`
+	CallNum        int64  `json:"call_num"`
+	SrcList        []struct {
+		Src       int64   `json:"src"`
+		Time      int64   `json:"time"`
+		Pos       float64 `json:"pos"`
+		Emergency int     `json:"emergency"`
+		Tag       string  `json:"tag"`
 	} `json:"srcList"`
 }
 
@@ -82,12 +83,16 @@ type tgCSVMeta struct {
 
 // RunTrunkRecorderAdapter watches trunk-recorder completed WAV/JSON pairs and feeds them into the Outbox.
 func RunTrunkRecorderAdapter(ctx context.Context, cfg TrunkRecorderConfig, outbox *Outbox, logger *slog.Logger) {
+	logs := newLogReader(cfg, logger)
 	tgMap := loadTalkgroupsCSV(cfg.TalkgroupsCSV)
 	seen := make(map[string]struct{})
 	ticker := time.NewTicker(3 * time.Second)
 	defer ticker.Stop()
 
 	scanOnce := func() {
+		if logs != nil {
+			logs.scan(ctx, cfg, outbox, logger)
+		}
 		if cfg.RecordingsDir == "" {
 			return
 		}

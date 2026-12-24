@@ -9,18 +9,18 @@
   <p class="uvy-lead">Searchable archive of clear audio transmissions with full-text transcript search and per-turn playback.</p>
 </div>
 
+{{if .Data.HasStats}}<dl class="uvy-stats" aria-label="Speech recognition for calls started in the last hour, by system">
+  <div><dt>Transcribed · 1h</dt><dd>{{.Data.STT.Done}}</dd></div>
+  <div><dt>Pending · 1h</dt><dd>{{.Data.STT.Pending}}</dd></div>
+  <div><dt>Mean recognition time · 1h</dt><dd>{{if .Data.STT.Done}}{{.Data.STT.Mean}} ms{{else}}—{{end}}</dd></div>
+</dl>{{end}}
 <form method="get" action="/recordings" class="uvy-toolbar" style="margin-bottom:1.25rem;display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
   {{if $f.TGID}}<input type="hidden" name="tg" value="{{$f.TGID}}">{{end}}
   {{if $f.UnitID}}<input type="hidden" name="unit" value="{{$f.UnitID}}">{{end}}
   {{if $f.Category}}<input type="hidden" name="category" value="{{$f.Category}}">{{end}}
   <label class="sr-only" for="rec-q">Search transcripts</label>
   <input id="rec-q" class="uvy-input" type="search" name="q" value="{{$f.Query}}" placeholder="Search transcripts…" style="flex:1;min-width:14rem;">
-  <select name="system" class="uvy-input uvy-input--mono">
-    <option value="">All systems</option>
-    {{range .Systems}}
-    <option value="{{.Slug}}"{{if eq $f.SystemSlug .Slug}} selected{{end}}>{{.DisplayName}}</option>
-    {{end}}
-  </select>
+  <input type="hidden" name="system" value="{{.SystemSlug}}">
   <label class="sb-mono" style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.8125rem;">
     <input type="checkbox" name="multi" value="1"{{if $f.MultiOnly}} checked{{end}}> Multi-turn
   </label>
@@ -46,8 +46,8 @@
     <table class="uvy-table record-table">
       <thead>
         <tr>
+          <th>System</th>
           <th>Time (UTC)</th>
-          {{if not $f.SystemSlug}}<th>System</th>{{end}}
           <th>Talkgroup</th>
           <th>Audio</th>
           <th>Transcript &amp; turns</th>
@@ -57,13 +57,11 @@
       <tbody>
         {{range $c := $calls}}
         <tr>
+          <td class="sb-mono"><a href="/radio/coverage?system={{$c.SystemSlug}}">{{$c.SystemName}}</a></td>
           <td class="sb-mono" style="white-space:nowrap;">
             <time datetime="{{fmtISO $c.StartedAt}}">{{fmtUTC $c.StartedAt}}</time>
             <div class="sb-muted" style="font-size:0.75rem;">{{fmtMHz $c.FreqHz}} · {{$c.Protocol}}</div>
           </td>
-          {{if not $f.SystemSlug}}
-          <td class="sb-mono">{{$c.SystemName}}</td>
-          {{end}}
           <td class="sb-mono">
             <a href="/talkgroups/{{$c.TalkgroupID}}"><strong>{{$c.TalkgroupLabel}}</strong></a>
             <div class="sb-muted" style="font-size:0.75rem;">TG {{$c.TalkgroupNum}}{{if $c.Category}} · {{$c.Category}}{{end}}</div>

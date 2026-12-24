@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,7 @@ var embeddedAssets embed.FS
 
 // Server serves the uvy-design web UI, SSE live feed, and HTTP Range audio playback.
 type Server struct {
+	licenses       []license
 	pool           *pgxpool.Pool
 	stores         *storage.Registry
 	cfg            *config.Config
@@ -55,6 +57,10 @@ func NewServer(pool *pgxpool.Pool, stores *storage.Registry, cfg *config.Config,
 		pages:          make(map[string]*template.Template),
 	}
 
+	s.licenses, err = readLicenses(os.Getenv("SQUELCHBEAT_FCC_SITES"))
+	if err != nil {
+		return nil, err
+	}
 	if err := s.compileTemplates(); err != nil {
 		return nil, err
 	}
@@ -167,7 +173,7 @@ func (s *Server) compileTemplates() error {
 	pageNames := []string{
 		"overview.html",
 		"collectors.html",
-		"coverage.html",
+		"coverage.html", "systems.html",
 		"recordings.html",
 		"talkgroups.html",
 		"talkgroup_detail.html",
@@ -241,6 +247,7 @@ func (s *Server) Routes() http.Handler {
 	// Monitor / Operations pages
 	mux.HandleFunc("GET /{$}", s.handleOverview)
 	mux.HandleFunc("GET /radio/collectors", s.handleCollectors)
+	mux.HandleFunc("GET /radio/systems", s.handleSystems)
 	mux.HandleFunc("GET /radio/coverage", s.handleCoverage)
 	mux.HandleFunc("GET /recordings", s.handleRecordings)
 	mux.HandleFunc("GET /talkgroups", s.handleTalkgroups)
@@ -293,17 +300,19 @@ func (s *Server) Run(ctx context.Context) error {
 }
 
 type pageBase struct {
-	Title        string
-	NavSection   string // "chat", "monitor", "recordings", "directory", "activity"
-	SubTab       string
-	IsChatLayout bool
-	SystemSlug   string
-	Systems      []SystemSummary
-	AdminEnabled bool
-	CSRFToken    string
-	Version      string
-	SSEQuery     string
-	Data         any
+	Detail, Section string
+	Scope           map[string]string
+	Title           string
+	NavSection      string // "chat", "monitor", "recordings", "directory", "activity"
+	SubTab          string
+	IsChatLayout    bool
+	SystemSlug      string
+	Systems         []SystemSummary
+	AdminEnabled    bool
+	CSRFToken       string
+	Version         string
+	SSEQuery        string
+	Data            any
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, tmplName string, base pageBase) {
@@ -313,6 +322,22 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, tmplName string,
 		return
 	}
 	base.Version = s.version
+	if base.SubTab == "" {
+		base.SubTab = base.NavSection
+	}
+	base.Section, _, _ = strings.Cut(base.Title, " — ")
+	if base.SubTab == "overview" {
+		base.Section = "Overview"
+	}
+	if strings.HasSuffix(tmplName, "_detail.html") {
+		base.Detail = base.Section
+	}
+	base.Scope = map[string]string{}
+	for _, key := range []string{"window", "state", "q", "multi", "dead", "region", "category"} {
+		if value := r.URL.Query().Get(key); value != "" {
+			base.Scope[key] = value
+		}
+	}
 	_, base.AdminEnabled = s.adminActor(r)
 	if base.AdminEnabled {
 		base.CSRFToken = s.issueCSRFToken(w, r)
@@ -348,9 +373,30 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleCollectors(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	systems, _ := s.listSystems(ctx)
-	collectors, _ := s.listCollectors(ctx)
-
+	slug := r.URL.Query().Get("system")
+	all, err := s.listCollectors(ctx)
+	if err != nil {
+		http.Error(w, "Receivers unavailable", 500)
+		return
+	}
+	var collectors []CollectorView
+	for _, c := range all {
+		match := slug == ""
+		for _, sys := range c.Systems {
+			if sys.SystemSlug == slug {
+				match = true
+			}
+		}
+		if !match {
+			continue
+		}
+		if err := s.receiverLoad(ctx, &c, slug); err != nil {
+			s.logger.Warn("receiver load", "err", err)
+		}
+		collectors = append(collectors, c)
+	}
 	s.render(w, r, "collectors.html", pageBase{
+		SystemSlug: slug,
 		Title:      "Receivers — Squelchbeat",
 		NavSection: "monitor",
 		SubTab:     "collectors",
@@ -369,8 +415,12 @@ func (s *Server) handleCoverage(w http.ResponseWriter, r *http.Request) {
 		window = "24h"
 	}
 	systems, _ := s.listSystems(ctx)
-	freqs, buckets, _ := s.loadCoverage(ctx, sysSlug, window)
-	siteFreqs, _ := s.listConfiguredSiteFreqs(ctx, sysSlug)
+	freqs, buckets, err := s.loadCoverage(ctx, sysSlug, window)
+	if err != nil {
+		s.logger.Error("coverage", "err", err)
+		http.Error(w, "Coverage unavailable", 500)
+		return
+	}
 
 	s.render(w, r, "coverage.html", pageBase{
 		Title:      "Coverage — Squelchbeat",
@@ -379,10 +429,9 @@ func (s *Server) handleCoverage(w http.ResponseWriter, r *http.Request) {
 		SystemSlug: sysSlug,
 		Systems:    systems,
 		Data: map[string]any{
-			"Window":    window,
-			"Freqs":     freqs,
-			"Buckets":   buckets,
-			"SiteFreqs": siteFreqs,
+			"Window":  window,
+			"Freqs":   freqs,
+			"Buckets": buckets,
 		},
 	})
 }
@@ -411,6 +460,14 @@ func (s *Server) handleRecordings(w http.ResponseWriter, r *http.Request) {
 
 	systems, _ := s.listSystems(ctx)
 	calls, total, _ := s.listRecordings(ctx, filter)
+	var stats struct{ Done, Pending, Mean int64 }
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FILTER(WHERE stt_status='done'),
+ count(*) FILTER(WHERE stt_status='pending' AND NOT is_dead_air),
+ coalesce(round(avg(stt_ms) FILTER(WHERE stt_status='done')),0)::bigint
+ FROM calls c JOIN systems s ON s.id=c.system_id WHERE started_at>=now()-interval '1 hour' AND ($1='' OR s.slug=$1)`, filter.SystemSlug).Scan(&stats.Done, &stats.Pending, &stats.Mean)
+	if err != nil {
+		s.logger.Error("stt statistics", "err", err)
+	}
 	totalPages := int((total + int64(filter.PageSize) - 1) / int64(filter.PageSize))
 	if totalPages < 1 {
 		totalPages = 1
@@ -422,7 +479,7 @@ func (s *Server) handleRecordings(w http.ResponseWriter, r *http.Request) {
 		SystemSlug: filter.SystemSlug,
 		Systems:    systems,
 		Data: map[string]any{
-			"Filter":     filter,
+			"Filter": filter, "STT": stats, "HasStats": err == nil,
 			"Calls":      calls,
 			"Total":      total,
 			"TotalPages": totalPages,
@@ -532,7 +589,12 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 	tgID, _ := strconv.ParseInt(r.URL.Query().Get("tg"), 10, 64)
 	state := strings.TrimSpace(r.URL.Query().Get("state"))
 	systems, _ := s.listSystems(ctx)
-	events, _ := s.listActivity(ctx, sysSlug, tgID, state, 120)
+	events, err := s.listActivity(ctx, sysSlug, tgID, state, 120)
+	if err != nil {
+		s.logger.Error("activity", "err", err)
+		http.Error(w, "Activity unavailable", 500)
+		return
+	}
 
 	s.render(w, r, "activity.html", pageBase{
 		Title:      "Activity — Squelchbeat",

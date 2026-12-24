@@ -13,11 +13,9 @@
   <header class="site-header site-header--wide sb-sticky-header">
     <div class="header-inner">
       <div class="header-identity">
-        {{if .IsChatLayout}}
-        <button id="menu" class="icon-button menu-button" type="button" aria-label="Open channels" aria-controls="sidebar" aria-expanded="false" hidden>
+        <button id="menu" class="icon-button menu-button" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false" hidden>
           <svg class="icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l16 0"/><path d="M4 12l16 0"/><path d="M4 18l16 0"/></svg>
         </button>
-        {{end}}
         <a class="brand" href="/chat">
           <svg class="uvy-mark" aria-hidden="true" width="28" height="28" viewBox="0 0 100 100">
             <g stroke-width="4" stroke-linejoin="round">
@@ -32,10 +30,7 @@
 
       <nav aria-label="Main navigation">
         <a href="/chat"{{if eq .NavSection "chat"}} aria-current="page"{{end}}>Chat</a>
-        <a href="/"{{if eq .NavSection "monitor"}} aria-current="page"{{end}}>Monitor</a>
-        <a href="/recordings"{{if eq .NavSection "recordings"}} aria-current="page"{{end}}>Recordings</a>
-        <a href="/talkgroups"{{if eq .NavSection "directory"}} aria-current="page"{{end}}>Directory</a>
-        <a href="/activity"{{if eq .NavSection "activity"}} aria-current="page"{{end}}>Activity</a>
+        <a href="/"{{if not .IsChatLayout}} aria-current="page"{{end}}>Monitor</a>
       </nav>
 
       <button id="theme" class="icon-button" type="button" aria-label="Switch color theme" hidden>
@@ -51,9 +46,44 @@
   </main>
   <button id="menu-backdrop" class="menu-backdrop" type="button" aria-label="Close navigation" tabindex="-1" hidden></button>
   {{else}}
-  <main id="main" class="page page--wide" style="padding-bottom:5rem;">
-    {{template "content" .}}
-  </main>
+  <div class="page page--wide layout">
+    <aside id="sidebar" class="sidebar" aria-label="Monitor">
+      <button id="menu-close" class="icon-button sidebar-close" type="button" aria-label="Close navigation" hidden>×</button>
+      <nav aria-label="Monitor sections">
+        <h2 class="sidebar-group">Monitor</h2>
+        <a href="/{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}"{{if eq .SubTab "overview"}} aria-current="page"{{end}}>Overview</a>
+        <a href="/activity{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}"{{if eq .SubTab "activity"}} aria-current="page"{{end}}>Activity</a>
+        <a href="/recordings{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}"{{if eq .SubTab "recordings"}} aria-current="page"{{end}}>Recordings</a>
+        <h2 class="sidebar-group">Radio</h2>
+        <a href="/radio/collectors{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}"{{if eq .SubTab "collectors"}} aria-current="page"{{end}}>Receivers</a>
+        <a href="/radio/coverage{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}"{{if eq .SubTab "coverage"}} aria-current="page"{{end}}>Coverage</a>
+        <a href="/radio/systems{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}"{{if eq .SubTab "systems"}} aria-current="page"{{end}}>Systems & sites</a>
+        <h2 class="sidebar-group">Directory</h2>
+        <a href="/talkgroups{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}"{{if eq .SubTab "talkgroups"}} aria-current="page"{{end}}>Talkgroups</a>
+        <a href="/speakers{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}"{{if eq .SubTab "speakers"}} aria-current="page"{{end}}>Speakers</a>
+      </nav>
+    </aside>
+    <main id="main" class="workspace">
+      <div class="sb-scope">
+        <nav aria-label="Breadcrumb"><a href="/{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}">Monitor</a> /
+          {{if eq .SubTab "talkgroups"}}<a href="/talkgroups?system={{.SystemSlug}}">Talkgroups</a>{{else if eq .SubTab "speakers"}}<a href="/speakers?system={{.SystemSlug}}">Speakers</a>{{else}}{{.Section}}{{end}}
+          {{if .Detail}} / {{.Detail}}{{end}}
+        </nav>
+        {{if not .Detail}}
+        <form method="get">
+          {{range $k,$v := .Scope}}<input type="hidden" name="{{$k}}" value="{{$v}}">{{end}}
+          <label>System <select id="sys-filter" name="system" onchange="this.form.submit()">
+            <option value="">All systems</option>
+            {{range .Systems}}<option value="{{.Slug}}"{{if eq $.SystemSlug .Slug}} selected{{end}}>{{.DisplayName}}</option>{{end}}
+          </select></label>
+          <noscript><button>Apply</button></noscript>
+        </form>
+        {{end}}
+      </div>
+      {{template "content" .}}
+    </main>
+  </div>
+  <button id="menu-backdrop" class="menu-backdrop" type="button" aria-label="Close navigation" tabindex="-1" hidden></button>
   <div id="player-dock" class="sb-player-dock sb-player-dock--fixed" role="region" aria-label="Audio player" hidden>
     <div class="sb-player-meta">
       <div id="player-title" class="sb-player-title">Transmission</div>

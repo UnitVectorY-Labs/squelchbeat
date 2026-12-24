@@ -23,38 +23,40 @@ type SystemSummary struct {
 }
 
 type OverviewStats struct {
-	TotalCalls         int64
-	PlayableCalls      int64
-	DeadAirCalls       int64
-	TranscribedCalls   int64
-	PendingAudio       int64
-	PendingSTT         int64
-	DeadJobs           int64
-	EncryptedEvents    int64
-	OnlineCollectors   int64
-	TotalCollectors    int64
-	ActiveTalkgroups   int64
-	TotalSpeakers      int64
-	STTPausedReason    string
+	TotalCalls       int64
+	PlayableCalls    int64
+	DeadAirCalls     int64
+	TranscribedCalls int64
+	PendingAudio     int64
+	PendingSTT       int64
+	DeadJobs         int64
+	EncryptedEvents  int64
+	OnlineCollectors int64
+	TotalCollectors  int64
+	ActiveTalkgroups int64
+	TotalSpeakers    int64
+	STTPausedReason  string
 }
 
 type CollectorView struct {
-	ID              string
-	Name            string
-	Host            string
-	Device          string
-	CollectorType   string
-	Mode            string
-	CenterHz        int64
-	SampleRateHz    int64
-	MinHz           int64
-	MaxHz           int64
-	ProfileName     string
-	Status          string
-	LiveStatus      string // online / degraded / offline (25s heartbeat TTL)
-	LastHeartbeatAt *time.Time
-	OutboxMetrics   map[string]any
-	Systems         []CollectorSystemView
+	Load                             []loadBin
+	Capacity, Scale, Peak, HourCalls int
+	ID                               string
+	Name                             string
+	Host                             string
+	Device                           string
+	CollectorType                    string
+	Mode                             string
+	CenterHz                         int64
+	SampleRateHz                     int64
+	MinHz                            int64
+	MaxHz                            int64
+	ProfileName                      string
+	Status                           string
+	LiveStatus                       string // online / degraded / offline (25s heartbeat TTL)
+	LastHeartbeatAt                  *time.Time
+	OutboxMetrics                    map[string]any
+	Systems                          []CollectorSystemView
 }
 
 type CollectorSystemView struct {
@@ -68,10 +70,10 @@ type CollectorSystemView struct {
 }
 
 type FreqBandStatus struct {
-	FreqHz  int64
-	Role    string // "control" or "voice"
-	InBand  bool
-	HasSDR  bool
+	FreqHz int64
+	Role   string // "control" or "voice"
+	InBand bool
+	HasSDR bool
 }
 
 type CollectorSiteChannels struct {
@@ -213,24 +215,24 @@ type ActivityEventView struct {
 
 // ChatTimelineItem is either a playable turn ("turn") or a missed-transmission gap ("gap").
 type ChatTimelineItem struct {
-	Kind           string    `json:"kind"` // "turn" or "gap"
-	ItemID         int64     `json:"item_id"`
-	OccurredAt     time.Time `json:"occurred_at"`
-	CallID         string    `json:"call_id,omitempty"`
-	TalkgroupID    int64     `json:"talkgroup_id"`
-	UnitID         *int64    `json:"unit_id,omitempty"`
-	SpeakerID      string    `json:"speaker_id,omitempty"`
-	SpeakerLabel   string    `json:"speaker_label,omitempty"`
-	DurationMs     int       `json:"duration_ms,omitempty"`
-	FreqHz         int64     `json:"freq_hz,omitempty"`
-	Emergency      bool      `json:"emergency,omitempty"`
-	STTStatus      string    `json:"stt_status,omitempty"`
-	STTModel       string    `json:"stt_model,omitempty"`
-	Transcript     string    `json:"transcript,omitempty"`
-	AudioURL       string    `json:"audio_url,omitempty"`
-	RawAudioURL    string    `json:"raw_audio_url,omitempty"`
-	GapStatus      string    `json:"gap_status,omitempty"`
-	Encrypted      bool      `json:"encrypted,omitempty"`
+	Kind         string    `json:"kind"` // "turn" or "gap"
+	ItemID       int64     `json:"item_id"`
+	OccurredAt   time.Time `json:"occurred_at"`
+	CallID       string    `json:"call_id,omitempty"`
+	TalkgroupID  int64     `json:"talkgroup_id"`
+	UnitID       *int64    `json:"unit_id,omitempty"`
+	SpeakerID    string    `json:"speaker_id,omitempty"`
+	SpeakerLabel string    `json:"speaker_label,omitempty"`
+	DurationMs   int       `json:"duration_ms,omitempty"`
+	FreqHz       int64     `json:"freq_hz,omitempty"`
+	Emergency    bool      `json:"emergency,omitempty"`
+	STTStatus    string    `json:"stt_status,omitempty"`
+	STTModel     string    `json:"stt_model,omitempty"`
+	Transcript   string    `json:"transcript,omitempty"`
+	AudioURL     string    `json:"audio_url,omitempty"`
+	RawAudioURL  string    `json:"raw_audio_url,omitempty"`
+	GapStatus    string    `json:"gap_status,omitempty"`
+	Encrypted    bool      `json:"encrypted,omitempty"`
 }
 
 type ChatCursor struct {
@@ -428,20 +430,21 @@ func (s *Server) listCollectors(ctx context.Context) ([]CollectorView, error) {
 }
 
 type CoverageFreqRow struct {
-	FreqHz       int64
-	TotalGrants  int64
-	ClearGrants  int64
-	EncGrants    int64
-	InWindow     int64
-	OutOfWindow  int64
+	SystemName, SystemSlug string
+	FreqHz                 int64
+	TotalGrants            int64
+	ClearGrants            int64
+	EncGrants              int64
+	InWindow               int64
+	OutOfWindow            int64
 }
 
 type CoverageBucket struct {
-	Bucket     time.Time `json:"bucket"`
-	Recorded   int64     `json:"recorded"`
-	Encrypted  int64     `json:"encrypted"`
-	OutOfBand  int64     `json:"out_of_band"`
-	Other      int64     `json:"other"`
+	Bucket    time.Time `json:"bucket"`
+	Recorded  int64     `json:"recorded"`
+	Encrypted int64     `json:"encrypted"`
+	OutOfBand int64     `json:"out_of_band"`
+	Other     int64     `json:"other"`
 }
 
 type SiteFreqSummary struct {
@@ -541,29 +544,31 @@ func (s *Server) loadCoverage(ctx context.Context, systemSlug string, window str
 
 	var sysID int64
 	if systemSlug != "" {
-		_ = s.pool.QueryRow(ctx, "SELECT id FROM systems WHERE slug = $1", systemSlug).Scan(&sysID)
+		if err := s.pool.QueryRow(ctx, "SELECT id FROM systems WHERE slug = $1", systemSlug).Scan(&sysID); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	fRows, err := s.pool.Query(ctx, `
 		WITH combined AS (
-			SELECT freq_hz, true AS is_clear, false AS is_enc, true AS in_win
+			SELECT system_id,freq_hz, true AS is_clear, false AS is_enc, true AS in_win
 			FROM calls
 			WHERE started_at >= now() - $1::interval AND ($2 = 0 OR system_id = $2)
 			UNION ALL
-			SELECT freq_hz, (clear_observed OR call_id IS NOT NULL), encrypted_observed, in_window
+			SELECT system_id,freq_hz, (clear_observed OR call_id IS NOT NULL), encrypted_observed, in_window
 			FROM radio_events
 			WHERE call_id IS NULL AND occurred_at >= now() - $1::interval AND ($2 = 0 OR system_id = $2)
 		)
-		SELECT freq_hz,
+		SELECT s.display_name,s.slug,freq_hz,
 		       COUNT(*),
 		       COUNT(*) FILTER (WHERE is_clear),
 		       COUNT(*) FILTER (WHERE is_enc),
 		       COUNT(*) FILTER (WHERE in_win),
 		       COUNT(*) FILTER (WHERE NOT in_win)
-		FROM combined
-		GROUP BY freq_hz
+		FROM combined JOIN systems s ON s.id=combined.system_id
+		GROUP BY s.slug,s.display_name,freq_hz
 		ORDER BY COUNT(*) DESC, freq_hz ASC
-		LIMIT 64
+
 	`, interval, sysID)
 	if err != nil {
 		return nil, nil, err
@@ -571,7 +576,7 @@ func (s *Server) loadCoverage(ctx context.Context, systemSlug string, window str
 	var freqs []CoverageFreqRow
 	for fRows.Next() {
 		var r CoverageFreqRow
-		if err := fRows.Scan(&r.FreqHz, &r.TotalGrants, &r.ClearGrants, &r.EncGrants, &r.InWindow, &r.OutOfWindow); err == nil {
+		if err := fRows.Scan(&r.SystemName, &r.SystemSlug, &r.FreqHz, &r.TotalGrants, &r.ClearGrants, &r.EncGrants, &r.InWindow, &r.OutOfWindow); err == nil {
 			freqs = append(freqs, r)
 		}
 	}
@@ -587,13 +592,14 @@ func (s *Server) loadCoverage(ctx context.Context, systemSlug string, window str
 			FROM radio_events
 			WHERE call_id IS NULL AND occurred_at >= now() - $2::interval AND ($3 = 0 OR system_id = $3)
 		)
-		SELECT date_bin($1::interval, ts, TIMESTAMPTZ '2020-01-01 00:00:00+00') AS b,
+		SELECT b,
 		       COUNT(*) FILTER (WHERE is_rec),
 		       COUNT(*) FILTER (WHERE NOT is_rec AND is_enc),
 		       COUNT(*) FILTER (WHERE NOT is_rec AND NOT is_enc AND NOT in_win),
 		       COUNT(*) FILTER (WHERE NOT is_rec AND NOT is_enc AND in_win)
-		FROM combined
-		GROUP BY b
+		FROM generate_series(date_bin($1::interval, now()-$2::interval, TIMESTAMPTZ '2020-01-01'),now(),$1::interval) AS bins(b)
+ LEFT JOIN combined ON date_bin($1::interval,ts,TIMESTAMPTZ '2020-01-01')=b
+ GROUP BY b
 		ORDER BY b ASC
 	`, binSize, interval, sysID)
 	if err != nil {
@@ -611,15 +617,15 @@ func (s *Server) loadCoverage(ctx context.Context, systemSlug string, window str
 }
 
 type RecordingsFilter struct {
-	Query      string
-	SystemSlug string
-	TGID       int64
-	Category   string
-	UnitID     int64
-	MultiOnly  bool
+	Query       string
+	SystemSlug  string
+	TGID        int64
+	Category    string
+	UnitID      int64
+	MultiOnly   bool
 	IncludeDead bool
-	Page       int
-	PageSize   int
+	Page        int
+	PageSize    int
 }
 
 func (s *Server) listRecordings(ctx context.Context, f RecordingsFilter) ([]CallView, int64, error) {
@@ -1019,11 +1025,17 @@ func (s *Server) listActivity(ctx context.Context, systemSlug string, tgID int64
 		       e.call_id, e.collector_id, e.protocol, e.occurred_at, e.freq_hz,
 		       e.in_window, e.clear_observed, e.encrypted_observed, e.recording_expected,
 		       e.capture_state, e.encryption_alg
-		FROM radio_events e
-		JOIN systems s ON s.id = e.system_id
-		JOIN talkgroups tg ON tg.id = e.talkgroup_id
-		LEFT JOIN units u ON u.id = e.unit_id
-		%s
+		FROM (
+ SELECT id,system_id,talkgroup_id,unit_id,call_id,collector_id,protocol,occurred_at,freq_hz,in_window,clear_observed,encrypted_observed,recording_expected,capture_state,encryption_alg
+ FROM radio_events WHERE call_id IS NULL
+ UNION ALL
+ SELECT 0,system_id,talkgroup_id,NULL,id,collector_id,protocol,started_at,freq_hz,true,true,false,true,'complete',''
+ FROM calls
+ ) e
+ JOIN systems s ON s.id=e.system_id
+ JOIN talkgroups tg ON tg.id=e.talkgroup_id
+ LEFT JOIN units u ON u.id=e.unit_id
+ %s
 		ORDER BY e.occurred_at DESC, e.id DESC
 		LIMIT %s
 	`, whereSQL, limArg)

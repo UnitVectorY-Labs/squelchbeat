@@ -11,7 +11,7 @@ const playerSpeed = document.getElementById("player-speed");
 const playerDownload = document.getElementById("player-download");
 const playerRawBtn = document.getElementById("player-raw-btn");
 const playerCloseBtn = document.getElementById("player-close-btn");
-const feedScroll = document.getElementById("feed-scroll");
+let feedScroll = document.getElementById("feed-scroll");
 
 let currentPlayback = {
   turnId: null,
@@ -240,23 +240,6 @@ document.addEventListener("keydown", (e) => {
 
 // Keep the chosen channel at the same position across server-rendered chat pages.
 // Anchor to the link as activity can reorder channels between requests.
-const channelPane = document.querySelector(".sb-chat-channels");
-const channelNavKey = "sb-channel-navigation";
-if (channelPane) {
-  channelPane.addEventListener("click", (event) => {
-    const link = event.target.closest(".sb-ch-link");
-    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    try {
-      sessionStorage.setItem(channelNavKey, JSON.stringify({
-        path: new URL(link.href).pathname,
-        scroll: channelPane.scrollTop,
-        offset: link.getBoundingClientRect().top - channelPane.getBoundingClientRect().top,
-        search: document.getElementById("nav-search")?.value || "",
-      }));
-    } catch (_) {}
-  });
-}
-
 // Client-side sidebar talkgroup filter (#nav-search).
 const navSearch = document.getElementById("nav-search");
 if (navSearch) {
@@ -278,28 +261,10 @@ if (navSearch) {
   });
 }
 
-if (channelPane) {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(channelNavKey) || "null");
-    sessionStorage.removeItem(channelNavKey);
-    if (saved?.path === location.pathname) {
-      if (navSearch) {
-        navSearch.value = saved.search;
-        navSearch.dispatchEvent(new Event("input"));
-      }
-      channelPane.scrollTop = saved.scroll;
-      const active = channelPane.querySelector('.sb-ch-link[aria-current="page"]');
-      if (active) {
-        channelPane.scrollTop += active.getBoundingClientRect().top - channelPane.getBoundingClientRect().top - saved.offset;
-      }
-    }
-  } catch (_) {}
-}
-
 // Live SSE connection + bounded in-memory chat store.
-const livePill = document.getElementById("live-status");
+let livePill = document.getElementById("live-status");
 const chatRoot = document.getElementById("chat-workspace");
-const newBanner = document.getElementById("new-messages-banner");
+let newBanner = document.getElementById("new-messages-banner");
 
 let sse = null;
 let refreshTimer = null;
@@ -434,6 +399,7 @@ async function refreshActiveChatFeed(tgId) {
     const resp = await fetch(`/_ui/chat/tg/${encodeURIComponent(tgId)}`, { credentials: "same-origin" });
     if (!resp.ok) return;
     const data = await resp.json();
+    if (!list.isConnected) return;
     const items = data.items || [];
 
     channelCache.set(String(tgId), items);
@@ -479,16 +445,80 @@ async function refreshActiveChatFeed(tgId) {
   } catch (_) {}
 }
 
-if (feedScroll && newBanner) {
-  feedScroll.addEventListener("scroll", () => {
-    if (isNearFeedBottom()) {
-      newBanner.hidden = true;
-    }
+function bindFeed() {
+  feedScroll = document.getElementById("feed-scroll");
+  newBanner = document.getElementById("new-messages-banner");
+  livePill = document.getElementById("live-status");
+  feedScroll?.addEventListener("scroll", () => {
+    if (newBanner && isNearFeedBottom()) newBanner.hidden = true;
   });
-  newBanner.addEventListener("click", () => {
+  newBanner?.addEventListener("click", () => {
     scrollFeedToBottom(true);
     newBanner.hidden = true;
   });
+  if (livePill) connectSSE(livePill.dataset.sseQuery || "");
+}
+
+if (chatRoot) {
+  const main = chatRoot.querySelector(".sb-chat-main");
+  const positions = new Map();
+  let current = location.href;
+  let pending;
+  async function showChannel(url, push) {
+    pending?.abort();
+    const request = pending = new AbortController();
+    main.setAttribute("aria-busy", "true");
+    try {
+      const response = await fetch(url, {signal: request.signal});
+      if (!response.ok) throw Error(response.status);
+      const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+      if (request.signal.aborted) return;
+      const next = doc.querySelector(".sb-chat-main");
+      const dock = document.getElementById("player-dock");
+      if (!next || !next.querySelector("#feed-scroll")) throw Error("Missing feed");
+      positions.set(current, feedScroll.scrollTop);
+      if (push) history.pushState(null, "", url);
+      current = url;
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+      sse?.close();
+      sse = null;
+      chatRoot.dataset.tgId = doc.getElementById("chat-workspace").dataset.tgId || "";
+      document.title = doc.title;
+      for (const link of chatRoot.querySelectorAll(".sb-ch-link")) {
+        if (link.pathname === location.pathname) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
+      }
+      for (const child of [...main.children]) if (child !== dock) child.remove();
+      next.querySelector("#player-dock")?.remove();
+      main.prepend(...next.children);
+      hydrateIdenticons(main);
+      bindFeed();
+      if (positions.has(url)) feedScroll.scrollTop = positions.get(url);
+      else if (chatRoot.dataset.tgId && !new URL(url).searchParams.has("before")) scrollFeedToBottom();
+    } catch (error) {
+      if (!request.signal.aborted) location.assign(url);
+    } finally {
+      if (!request.signal.aborted) main.removeAttribute("aria-busy");
+    }
+  }
+  chatRoot.addEventListener("click", event => {
+    const link = event.target.closest('a[href^="/chat/tg/"],a[href^="/chat/speaker/"]');
+    if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const url = new URL(link.href);
+    const scope = new URL(current).searchParams;
+    for (const key of ["system", "window"]) {
+      if (!url.searchParams.has(key) && scope.has(key)) url.searchParams.set(key, scope.get(key));
+    }
+    showChannel(url.href, url.href !== location.href);
+  });
+  window.addEventListener("popstate", () => showChannel(location.href, false));
+  window.addEventListener("pagehide", () => sse?.close());
+  window.addEventListener("pageshow", event => {
+    if (event.persisted && livePill) connectSSE(livePill.dataset.sseQuery || "");
+  });
+  bindFeed();
 }
 
 function connectSSE(query) {
@@ -605,7 +635,7 @@ function initCoverageChart() {
       ctx.fillStyle = muted;
       ctx.font = "13px ui-monospace, monospace";
       ctx.textAlign = "center";
-      ctx.fillText("No RF grant activity in selected window", W / 2, H / 2);
+      ctx.fillText("No observations in selected window", W / 2, H / 2);
       return;
     }
 
@@ -663,7 +693,7 @@ function initCoverageChart() {
     const idxs = [0, Math.floor(buckets.length / 2), buckets.length - 1];
     for (const idx of new Set(idxs)) {
       const x = padL + idx * (plotW / buckets.length) + barW / 2;
-      const lbl = (buckets[idx].bucket || "").slice(11, 16) + "Z";
+      const lbl = buckets[idx].bucket.slice(buckets.length > 26 ? 5 : 11, 16).replace("T", " ") + "Z";
       ctx.fillText(lbl, Math.min(W - 24, Math.max(padL + 20, x)), H - 8);
     }
   }
@@ -685,12 +715,66 @@ if (feedScroll && chatRoot && chatRoot.dataset.tgId && !new URLSearchParams(wind
   scrollFeedToBottom(false);
 }
 
-if (livePill) {
-  connectSSE(livePill.dataset.sseQuery || "");
-  window.addEventListener("pagehide", () => {
-    if (sse) {
-      sse.close();
-      sse = null;
+// Column controls operate only on the current result page.
+function enhanceTable(table) {
+  const body = table.tBodies[0];
+  if (!body?.rows.length || !table.tHead) return;
+  const rows = [...body.rows];
+  const headers = [...table.tHead.rows[0].cells];
+  const filters = new Map();
+  const collator = new Intl.Collator(undefined, {numeric: true, sensitivity: "base"});
+  const count = document.createElement("small");
+  count.className = "sb-muted";
+  count.setAttribute("role", "status");
+  table.parentElement.before(count);
+  function filterRows() {
+    let shown = 0;
+    for (const row of rows) {
+      row.hidden = [...filters].some(([i, query]) => !row.cells[i].textContent.toLowerCase().includes(query));
+      if (!row.hidden) shown++;
     }
+    count.textContent = shown + " of " + rows.length + " rows on this page";
+  }
+  filterRows();
+  headers.forEach((th, i) => {
+    const label = th.textContent.trim();
+    if (["Play", "Actions", "Links"].includes(label)) return;
+    const sort = document.createElement("button");
+    sort.type = "button";
+    sort.textContent = label;
+    sort.title = "Sort by " + label;
+    sort.className = "sb-sort";
+    sort.onclick = () => {
+      const asc = th.getAttribute("aria-sort") !== "ascending";
+      headers.forEach(h => h.removeAttribute("aria-sort"));
+      th.setAttribute("aria-sort", asc ? "ascending" : "descending");
+      const key = row => row.cells[i].dataset.sort ?? row.cells[i].textContent.trim();
+      rows.sort((a,b) => collator.compare(key(a), key(b)) * (asc ? 1 : -1));
+      body.append(...rows);
+    };
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.setAttribute("aria-label", "Filter " + label);
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.innerHTML = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M1 2h14L10 8v5l-4 1V8Z"/></svg>';
+    const input = document.createElement("input");
+    input.hidden = true;
+    input.type = "search";
+    input.placeholder = label;
+    input.setAttribute("aria-label", "Search " + label);
+    toggle.onclick = () => {
+      input.hidden = !input.hidden;
+      toggle.setAttribute("aria-expanded", String(!input.hidden));
+      if (input.hidden) {
+        input.value = "";
+        input.oninput();
+      } else input.focus();
+    };
+    input.oninput = () => {
+      filters.set(i, input.value.trim().toLowerCase());
+      filterRows();
+    };
+    th.replaceChildren(sort, toggle, input);
   });
 }
+document.querySelectorAll(".workspace .table-wrap > table").forEach(enhanceTable);

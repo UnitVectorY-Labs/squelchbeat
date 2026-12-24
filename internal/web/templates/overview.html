@@ -5,25 +5,13 @@
 
 <div class="uvy-page-header">
   <div>
-    <h1>Monitor</h1>
+    <h1>Overview</h1>
     <p class="uvy-lead">Live reception, processing pipeline health, and recent transmissions.</p>
   </div>
-  <form method="get" action="/" style="margin:0;">
-    <label class="sr-only" for="sys-filter">Filter by system</label>
-    <select id="sys-filter" name="system" class="uvy-input--mono" onchange="this.form.submit()">
-      <option value="">All systems</option>
-      {{range .Systems}}
-      <option value="{{.Slug}}"{{if eq $.SystemSlug .Slug}} selected{{end}}>{{.DisplayName}} ({{.Protocol}})</option>
-      {{end}}
-    </select>
-  </form>
+
 </div>
 
-<nav class="sb-subnav" aria-label="Monitor views">
-  <a href="/{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}" aria-current="page">Overview</a>
-  <a href="/radio/collectors">Receivers</a>
-  <a href="/radio/coverage{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}">Coverage</a>
-</nav>
+
 
 {{if $stats.STTPausedReason}}
 <div class="uvy-alert uvy-alert--warn" style="margin-bottom:var(--uvy-space-5);">
@@ -42,7 +30,7 @@
 <section class="uvy-panel" style="margin-bottom:var(--uvy-space-5);">
   <div class="uvy-panel__header">
     <h2>Receivers</h2>
-    <a class="uvy-button" href="/radio/collectors">View all</a>
+    <a class="uvy-button" href="/radio/collectors?system={{.SystemSlug}}">View all</a>
   </div>
   {{if not $collectors}}
   <p class="sb-muted">No collectors provisioned yet.</p>
@@ -86,8 +74,8 @@
     <table>
       <thead>
         <tr>
+          <th scope="col">System</th>
           <th scope="col">Time (UTC)</th>
-          {{if not $.SystemSlug}}<th scope="col">System</th>{{end}}
           <th scope="col">Talkgroup</th>
           <th scope="col">Duration</th>
           <th scope="col">Transcript</th>
@@ -97,8 +85,8 @@
       <tbody>
         {{range $recent}}
         <tr>
+          <td class="sb-mono"><a href="/radio/coverage?system={{.SystemSlug}}">{{.SystemName}}</a></td>
           <td class="sb-mono" style="white-space:nowrap;">{{fmtTimeShort .StartedAt}}</td>
-          {{if not $.SystemSlug}}<td class="sb-mono">{{.SystemName}}</td>{{end}}
           <td class="sb-mono"><a href="/chat/tg/{{.TalkgroupID}}">{{.TalkgroupLabel}}</a></td>
           <td class="sb-mono">{{fmtDur .CroppedDurationMs}}</td>
           <td><p class="sb-transcript">{{if .Transcript}}{{.Transcript}}{{else}}<span class="sb-muted">{{.STTStatus}}</span>{{end}}</p></td>

@@ -3,23 +3,13 @@
 
 <div class="uvy-page-header" style="display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
   <div>
-    <h1>Directory</h1>
+    <h1>Talkgroups</h1>
     <p class="uvy-lead">System-scoped talkgroups with encryption classification and activity counts.</p>
   </div>
-  <form method="get" action="/talkgroups" class="uvy-toolbar" style="margin:0;">
-    <select name="system" class="uvy-input uvy-input--mono" onchange="this.form.submit()">
-      <option value="">All systems</option>
-      {{range .Systems}}
-      <option value="{{.Slug}}"{{if eq $.SystemSlug .Slug}} selected{{end}}>{{.DisplayName}}</option>
-      {{end}}
-    </select>
-  </form>
+
 </div>
 
-<nav class="sb-subnav" aria-label="Directory views">
-  <a href="/talkgroups{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}" aria-current="page">Talkgroups</a>
-  <a href="/speakers{{if .SystemSlug}}?system={{.SystemSlug}}{{end}}">Speakers</a>
-</nav>
+
 
 <div class="uvy-panel">
   {{if not $tgs}}
@@ -29,7 +19,7 @@
     <table class="uvy-table uvy-table--comparison">
       <thead>
         <tr>
-          {{if not .SystemSlug}}<th>System</th>{{end}}
+          <th>System</th>
           <th>Talkgroup</th>
           <th>Category</th>
           <th>Encryption</th>
@@ -42,7 +32,7 @@
       <tbody>
         {{range $tgs}}
         <tr>
-          {{if not $.SystemSlug}}<td class="sb-mono">{{.SystemName}}</td>{{end}}
+          <td class="sb-mono"><a href="/radio/coverage?system={{.SystemSlug}}">{{.SystemName}}</a></td>
           <td>
             <a href="/talkgroups/{{.ID}}" class="sb-mono"><strong>{{.DisplayTitle}}</strong></a>
             <div class="sb-mono sb-muted" style="font-size:0.75rem;">TG {{.TalkgroupNum}}{{if .Description}} · {{.Description}}{{end}}</div>
@@ -51,10 +41,10 @@
           <td><span class="sb-pill {{statusClass .CryptoClass}}">{{.CryptoClass}}</span></td>
           <td class="sb-mono">{{.ClearCallCount}}</td>
           <td class="sb-mono">{{.EncryptedEventCount}}</td>
-          <td class="sb-mono">{{fmtAgo .LastCallAt}}</td>
+          <td class="sb-mono" data-sort="{{fmtOptTime .LastCallAt}}">{{fmtAgo .LastCallAt}}</td>
           <td style="white-space:nowrap;">
             {{if .LastChatAt}}<a class="uvy-button" href="/chat/tg/{{.ID}}">Chat</a>{{end}}
-            <a class="uvy-button" href="/recordings?tg={{.ID}}">Recordings</a>
+            <a class="uvy-button" href="/recordings?system={{.SystemSlug}}&tg={{.ID}}">Recordings</a>
           </td>
         </tr>
         {{end}}

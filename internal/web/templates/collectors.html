@@ -6,11 +6,7 @@
   <p class="uvy-lead">Hardware-bound SDR collectors, passband windows, and durable outbox health.</p>
 </div>
 
-<nav class="sb-subnav" aria-label="Monitor views">
-  <a href="/">Overview</a>
-  <a href="/radio/collectors" aria-current="page">Receivers</a>
-  <a href="/radio/coverage">Coverage</a>
-</nav>
+
 
 {{if not $collectors}}
 <div class="uvy-panel">
@@ -47,47 +43,16 @@
     {{end}}
   </dl>
 
-  {{if $c.Systems}}
-  <div style="margin-top:1rem;">
-    <h3 style="font-size:0.875rem;margin-bottom:0.5rem;">Monitored systems &amp; passband coverage</h3>
-    <div class="table-wrap" tabindex="0">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">System</th>
-            <th scope="col">Coverage</th>
-            <th scope="col">Frequencies (green = in passband, red = out of band)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {{range $sys := $c.Systems}}
-          <tr>
-            <td class="sb-mono"><strong><a href="/radio/coverage?system={{$sys.SystemSlug}}">{{$sys.DisplayName}}</a></strong></td>
-            <td class="sb-mono" style="white-space:nowrap;">
-              {{if gt $sys.TotalCount 0}}
-              <span class="sb-pill {{if eq $sys.InBandCount $sys.TotalCount}}sb-pill--ok{{else if gt $sys.InBandCount 0}}sb-pill--warn{{else}}sb-pill--danger{{end}}">{{$sys.InBandCount}} / {{$sys.TotalCount}} in band</span>
-              {{else}}—{{end}}
-            </td>
-            <td class="sb-mono">
-              {{if $sys.KnownFreqs}}
-                {{range $f := $sys.KnownFreqs}}
-                <span class="sb-pill {{if $f.InBand}}sb-pill--ok{{else}}sb-pill--danger{{end}}" style="margin:0.12rem;">{{fmtMHz $f.FreqHz}}{{if eq $f.Role "control"}} (ctrl){{end}}</span>
-                {{end}}
-              {{else}}
-                {{range $site := $sys.Channels}}
-                  {{range $ch := $site.Channels}}
-                  <span class="sb-pill {{statusClass $ch.State}}" style="margin:0.12rem;">{{fmtMHz $ch.FreqHz}} ({{$ch.Role}})</span>
-                  {{end}}
-                {{end}}
-              {{end}}
-            </td>
-          </tr>
-          {{end}}
-        </tbody>
-      </table>
-    </div>
-  </div>
+  {{if $c.Load}}
+  <h3>Recording load · last hour</h3>
+  <p>{{$c.HourCalls}} calls/hour · peak {{$c.Peak}}{{if gt $c.Capacity 0}} of {{$c.Capacity}}{{end}} concurrent recordings</p>
+  <div class="sb-load">{{range $c.Load}}
+    <div title="{{fmtUTC .Start}} · {{.Calls}} calls"><strong>{{.Peak}}</strong><meter min="0" max="{{$c.Scale}}" value="{{.Peak}}" aria-label="Peak from {{fmtUTC .Start}}"></meter><small>{{fmtTimeShort .Start}}</small></div>
+  {{end}}</div>
+  <p class="sb-muted">Peak overlapping stored calls per five minutes (UTC). Uploads can lag live traffic.{{if $.SystemSlug}} Only the selected system is counted against shared capacity.{{end}}</p>
   {{end}}
+  <p>Assigned systems</p>
+  {{range $c.Systems}}<a class="sb-pill" href="/radio/coverage?system={{.SystemSlug}}">{{.DisplayName}}</a> {{end}}
 </div>
 {{end}}
 {{end}}

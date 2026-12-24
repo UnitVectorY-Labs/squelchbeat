@@ -10,8 +10,8 @@
   </div>
   <div style="display:flex;gap:0.5rem;">
     <a class="uvy-button uvy-button--primary" href="/chat/tg/{{$tg.ID}}">Open in Chat</a>
-    <a class="uvy-button" href="/recordings?tg={{$tg.ID}}">Recordings</a>
-    <a class="uvy-button" href="/activity?tg={{$tg.ID}}">Activity</a>
+    <a class="uvy-button" href="/recordings?system={{$tg.SystemSlug}}&tg={{$tg.ID}}">Recordings</a>
+    <a class="uvy-button" href="/activity?system={{$tg.SystemSlug}}&tg={{$tg.ID}}">Activity</a>
   </div>
 </div>
 
@@ -29,7 +29,7 @@
 
 <div class="uvy-panel" style="margin-bottom:1.5rem;">
   <h2 style="margin-top:0;">Recent recordings</h2>
-  <p><a href="/recordings?tg={{$tg.ID}}">Browse all recordings →</a></p>
+  <p><a href="/recordings?system={{$tg.SystemSlug}}&tg={{$tg.ID}}">Browse all recordings →</a></p>
   {{if not $calls}}
   <p class="sb-muted">No clear recordings for this talkgroup yet.</p>
   {{else}}
@@ -59,7 +59,7 @@
 
 <div class="uvy-panel">
   <h2 style="margin-top:0;">Recent RF events</h2>
-  <p><a href="/activity?tg={{$tg.ID}}">Browse RF activity →</a></p>
+  <p><a href="/activity?system={{$tg.SystemSlug}}&tg={{$tg.ID}}">Browse RF activity →</a></p>
   {{if not $events}}
   <p class="sb-muted">No RF signal events recorded.</p>
   {{else}}

@@ -27,3 +27,11 @@ Full architecture and technical design documentation lives under [`docs/`](docs/
 - [Processing](docs/PROCESSING.md) — Asynchronous worker pipeline for dead-air cropping, voice conditioning, OpenAI-compatible speech-to-text, and planned LLM story collation.
 - [User Interface](docs/UI.md) — Web layer architecture, `uvy-design` adoption contract, RF Monitoring Console, and Chat-Inspired Talkgroup Interface.
 - [Deployment](docs/DEPLOYMENT.md) — Binary subcommands, container roles, configuration contract, health probes, and reference deployment topologies.
+
+### Monitor options
+
+Chat keeps the player and channel list mounted during navigation. Monitor groups receiver health, observed coverage, the site directory, recordings and RF activity. Column controls sort and filter the loaded page. The system selector and archive search query the server.
+
+- Set `SQUELCHBEAT_RECORDER_SLOTS` on the web service for deployments where each receiver has the same recording limit. Receiver load estimates five-minute peaks from overlapping completed calls. It excludes unfinished calls and unrecorded grants.
+- Mount Trunk Recorder’s plain text logs read-only on the P25 shipper and set `TRUNK_LOG_DIR`, `TRUNK_LOG_ZONE` (IANA name, default UTC) and optionally `TRUNK_LOG_HOURS` (startup lookback, default 24). Set both `SYSTEM_MAP` and `SITE_MAP`. Explicit encrypted refusals add point events even when no audio file exists. Use only with recorders that omit call files for these refusals. Logs contain local wall time, so a repeated daylight-saving hour is ambiguous.
+- For an optional FCC directory, download the [ULS private land mobile archive](https://data.fcc.gov/download/pub/uls/complete/l_LMpriv.zip) and run `python3 scripts/fcc_sites.py l_LMpriv.zip > sites.csv`. Mount the CSV read-only and set `SQUELCHBEAT_FCC_SITES` to its container path. Recreate the web service after refreshing the extract. It covers active SY, YE, YF, YP and YW licenses with fixed FB stations in 769–776 or 851–862 MHz. Overlap with configured channels does not establish site identity.

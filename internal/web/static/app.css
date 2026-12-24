@@ -603,3 +603,60 @@ body.sb-chat-body .site-footer {
     transition: none;
   }
 }
+
+.sb-scope, .sb-scope label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.sb-scope {
+  padding-bottom: 1rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid var(--uvy-border);
+  font-size: .875rem;
+}
+.sb-scope form, .workspace select, .workspace input { max-width: 100%; }
+.workspace { padding-bottom: 6rem; overflow-wrap: anywhere; }
+.workspace .table-wrap { max-width: 100%; overflow-x: auto; }
+.workspace .uvy-panel { min-width: 0; }
+.workspace th { white-space: nowrap; }
+.workspace th button {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font: inherit;
+  min-height: 2rem;
+  padding: .25rem;
+  cursor: pointer;
+}
+.workspace th button:hover, .workspace th button[aria-expanded=true] { color: var(--uvy-chart-1); }
+.workspace th input[type=search]:not([hidden]) { display: block; width: 9rem; }
+.workspace [hidden] { display: none !important; }
+.sb-sort::after { content: " ↕"; }
+[aria-sort=ascending] .sb-sort::after { content: " ↑"; }
+[aria-sort=descending] .sb-sort::after { content: " ↓"; }
+.sb-key { font-size: .85rem; }
+.sb-key::before {
+  content: "";
+  display: inline-block;
+  width: .75rem;
+  height: .75rem;
+  margin-right: .35rem;
+  background: var(--key);
+  border-radius: .15rem;
+}
+.sb-load { display: grid; grid-template-columns: repeat(12,minmax(4.5rem,1fr)); overflow-x: auto; }
+.sb-load div { display: grid; justify-items: center; gap: .3rem; }
+.sb-load meter { writing-mode: vertical-lr; direction: rtl; width: 2.25rem; height: 6rem; }
+.sb-load small { font: .75rem monospace; }
+@media (min-width: 48.01rem) {
+  .layout .sidebar { top: 4.25rem; }
+}
+@media (max-width: 48rem) {
+  .js .layout .sidebar { z-index: 60; }
+  .workspace .uvy-toolbar { flex-wrap: wrap; max-width: 100%; }
+  .workspace .uvy-toolbar input { min-width: 0 !important; }
+  .workspace th button { min-height: 2.75rem; padding-inline: .45rem; }
+}

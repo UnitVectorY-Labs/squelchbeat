@@ -75,7 +75,7 @@
           <span class="sb-live-dot" aria-hidden="true"></span>
           <span class="sb-live-text">Connecting</span>
         </span>
-        <a class="uvy-button" href="/recordings?tg={{$activeTG.ID}}">Recordings</a>
+        <a class="uvy-button" href="/recordings?system={{$activeTG.SystemSlug}}&tg={{$activeTG.ID}}">Recordings</a>
         <a class="uvy-button" href="/talkgroups/{{$activeTG.ID}}">Details</a>
       </div>
     </div>
@@ -156,7 +156,7 @@
       </div>
       <div class="sb-chat-header-meta">
         <a class="uvy-button" href="/speakers/{{$activeSpeaker.ID}}">Full profile</a>
-        <a class="uvy-button" href="/recordings?unit={{$activeSpeaker.ID}}">Recordings</a>
+        <a class="uvy-button" href="/recordings?system={{$activeSpeaker.SystemSlug}}&unit={{$activeSpeaker.ID}}">Recordings</a>
       </div>
     </div>
 

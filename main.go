@@ -18,8 +18,8 @@ import (
 	"github.com/UnitVectorY-Labs/squelchbeat/internal/db"
 	"github.com/UnitVectorY-Labs/squelchbeat/internal/ingest"
 	"github.com/UnitVectorY-Labs/squelchbeat/internal/storage"
-	"github.com/UnitVectorY-Labs/squelchbeat/internal/worker"
 	"github.com/UnitVectorY-Labs/squelchbeat/internal/web"
+	"github.com/UnitVectorY-Labs/squelchbeat/internal/worker"
 )
 
 // Version is set at build time via -ldflags.
@@ -316,6 +316,8 @@ func runShipP25(ctx context.Context, args []string, logger *slog.Logger) error {
 		CollectorID:   collectorID,
 		CollectorName: strings.TrimSpace(os.Getenv("COLLECTOR_NAME")),
 		Host:          host,
+		LogDir:        strings.TrimSpace(os.Getenv("TRUNK_LOG_DIR")),
+		LogZone:       strings.TrimSpace(os.Getenv("TRUNK_LOG_ZONE")),
 		RecordingsDir: strings.TrimSpace(os.Getenv("TRUNK_RECORDINGS_DIR")),
 		TrunkConfig:   strings.TrimSpace(os.Getenv("TRUNK_CONFIG")),
 		TalkgroupsCSV: strings.TrimSpace(os.Getenv("TALKGROUPS_CSV")),

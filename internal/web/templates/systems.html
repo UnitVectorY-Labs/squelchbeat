@@ -1,0 +1,72 @@
+{{define "content"}}
+{{$siteFreqs := .Data.SiteFreqs}}
+<h1>Systems &amp; sites</h1>
+<p class="uvy-lead">Configured sites and frequency assignments. Select a system to inspect actual reception.</p>
+<section class="uvy-panel" style="margin-bottom:var(--uvy-space-5);">
+  <div class="uvy-panel__header">
+    <h2>Monitored systems &amp; configured frequencies</h2>
+    <span class="uvy-count">{{len $siteFreqs}} sites</span>
+  </div>
+  {{if not $siteFreqs}}
+  <p class="sb-muted">No sites configured yet.</p>
+  {{else}}
+  <div class="table-wrap" tabindex="0">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">System</th>
+          <th scope="col">Site</th>
+          <th scope="col">Passband</th>
+          <th scope="col">Frequencies (green = in band, red = out of band)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range $siteFreqs}}
+        <tr>
+          <td class="sb-mono"><strong><a href="/radio/coverage?system={{.SystemSlug}}">{{.SystemName}}</a></strong> <span class="sb-muted">({{.Protocol}})</span></td>
+          <td class="sb-mono">{{.SiteName}}</td>
+          <td style="white-space:nowrap;">
+            {{if .Active}}
+            <span class="sb-pill {{if eq .InBandCount .TotalCount}}sb-pill--ok{{else if gt .InBandCount 0}}sb-pill--warn{{else}}sb-pill--danger{{end}}">{{.InBandCount}} / {{.TotalCount}} in band</span>
+            {{else}}
+            <span class="sb-pill sb-pill--info">no active SDR</span>
+            {{end}}
+          </td>
+          <td class="sb-mono">
+            {{range .Freqs}}
+            <span class="sb-pill {{if not .HasSDR}}sb-pill--info{{else if .InBand}}sb-pill--ok{{else}}sb-pill--danger{{end}}" style="margin:0.12rem;">{{fmtMHz .FreqHz}}{{if eq .Role "control"}} (ctrl){{end}}</span>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+</section>
+
+{{if .Data.States}}
+<section class="uvy-panel">
+  <h2>FCC license directory</h2>
+  <p>700 and 800 MHz public safety trunked base stations. These reference entries do not enable monitoring. Matching frequencies may be reused across sites.</p>
+  <form method="get">
+    <input type="hidden" name="system" value="{{.SystemSlug}}">
+    <label>State or territory <select name="region" onchange="this.form.submit()">
+      <option value="">Choose a state</option>
+      {{range $code, $_ := .Data.States}}<option{{if eq $code $.Data.Region}} selected{{end}}>{{$code}}</option>{{end}}
+    </select></label>
+    <noscript><button>Browse</button></noscript>
+  </form>
+  {{if .Data.Licenses}}
+  <div class="table-wrap"><table>
+    <thead><tr><th>License</th><th>County</th><th>City</th><th>Configured frequencies</th><th>Licensed frequencies</th></tr></thead>
+    <tbody>{{range .Data.Licenses}}
+      <tr><td>{{.Call}} · {{.Site}}</td><td>{{.County}}</td><td>{{.City}}</td>
+      <td>{{if .Matches}}{{.Matches}} / {{len .Channels}} overlap{{else}}None configured{{end}}</td>
+      <td>{{range .Channels}}<span class="sb-pill">{{fmtMHz .}}</span> {{end}}</td></tr>
+    {{end}}</tbody>
+  </table></div>
+  {{end}}
+</section>
+{{end}}
+{{end}}
