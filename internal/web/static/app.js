@@ -1,5 +1,5 @@
-// Squelchbeat frameworkless ES module: persistent player, SSE live feed,
-// bounded in-memory chat store, enhanced navigation, and Canvas 2D charts.
+// Squelchbeat frameworkless ES module: deterministic RF SVG identicons,
+// Slack-style scrollable feed, persistent audio player, throttled SSE, and Canvas 2D charts.
 
 const MAX_CACHED_ITEMS = 1000;
 
@@ -11,6 +11,7 @@ const playerSpeed = document.getElementById("player-speed");
 const playerDownload = document.getElementById("player-download");
 const playerRawBtn = document.getElementById("player-raw-btn");
 const playerCloseBtn = document.getElementById("player-close-btn");
+const feedScroll = document.getElementById("feed-scroll");
 
 let currentPlayback = {
   turnId: null,
@@ -18,6 +19,104 @@ let currentPlayback = {
   rawUrl: "",
   usingRaw: false,
 };
+
+// Deterministic RF-inspired SVG avatar (oscilloscope wave, propagation rings, spectrum bars, etc.)
+function createIdenticonSVG(seedVal, size = 38) {
+  const str = String(seedVal || "unknown");
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  const next = () => {
+    h = (Math.imul(h, 1664525) + 1013904223) >>> 0;
+    return (h >>> 16) & 0xffff;
+  };
+  const hue = next() % 360;
+  const hue2 = (hue + 90 + (next() % 130)) % 360;
+  const fg = `hsl(${hue}, 78%, 62%)`;
+  const fg2 = `hsl(${hue2}, 70%, 54%)`;
+  const bg = `hsl(${hue}, 34%, 15%)`;
+  const border = `hsl(${hue}, 38%, 32%)`;
+
+  const motif = next() % 8;
+  let shapes = "";
+  if (motif === 0) {
+    const cycles = 1.5 + (next() % 3) * 0.5;
+    const amp = 6 + (next() % 5);
+    const phase = (next() % 628) / 100;
+    let d = "";
+    for (let x = 4; x <= 32; x += 2) {
+      const t = ((x - 4) / 28) * Math.PI * 2 * cycles + phase;
+      const env = Math.sin(((x - 4) / 28) * Math.PI);
+      const y = (18 - Math.sin(t) * amp * (0.45 + 0.55 * env)).toFixed(1);
+      d += x === 4 ? `M${x} ${y}` : ` L${x} ${y}`;
+    }
+    shapes =
+      `<line x1="4" y1="18" x2="32" y2="18" stroke="${border}" stroke-width="1" stroke-dasharray="2 2"/>` +
+      `<path d="${d}" fill="none" stroke="${fg}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<circle cx="18" cy="18" r="2.2" fill="${fg2}"/>`;
+  } else if (motif === 1) {
+    const r1 = 5 + (next() % 3);
+    const r2 = r1 + 4.5;
+    const r3 = r2 + 4.5;
+    const ang = ((next() % 360) * Math.PI) / 180;
+    const bx = (18 + Math.cos(ang) * r2).toFixed(1);
+    const by = (18 + Math.sin(ang) * r2).toFixed(1);
+    const dash = next() % 2 === 0 ? 'stroke-dasharray="4 3"' : "";
+    shapes =
+      `<circle cx="18" cy="18" r="${r3.toFixed(1)}" fill="none" stroke="${border}" stroke-width="1.2" ${dash}/>` +
+      `<circle cx="18" cy="18" r="${r2.toFixed(1)}" fill="none" stroke="${fg2}" stroke-width="1.6"/>` +
+      `<circle cx="18" cy="18" r="${r1.toFixed(1)}" fill="none" stroke="${fg}" stroke-width="1.8"/>` +
+      `<circle cx="18" cy="18" r="2.2" fill="${fg}"/>` +
+      `<circle cx="${bx}" cy="${by}" r="2.4" fill="#fff"/>`;
+  } else if (motif === 2) {
+    const h1 = 6 + (next() % 10);
+    const h2 = 10 + (next() % 12);
+    const h3 = 14 + (next() % 10);
+    const heights = [h1, h2, h3, h2, h1];
+    shapes = heights
+      .map((bh, idx) => {
+        const x = 6 + idx * 5.2;
+        const y = (18 - bh / 2).toFixed(1);
+        const col = idx === 2 ? fg : fg2;
+        return `<rect x="${x.toFixed(1)}" y="${y}" width="3.4" height="${bh}" rx="1.7" fill="${col}"/>`;
+      })
+      .join("");
+  } else if (motif === 3) {
+    shapes = `<path d="M18 5L31 28H5Z" fill="${fg2}"/><path d="M18 12v10m0 4v1" stroke="${bg}" stroke-width="3" stroke-linecap="round"/>`;
+  } else if (motif === 4) {
+    shapes = `<rect x="8" y="9" width="20" height="23" rx="4" fill="${fg}"/><path d="M23 9V3" stroke="${fg2}" stroke-width="3"/><rect x="12" y="13" width="12" height="6" rx="1" fill="${bg}"/><path d="M12 24h12m-12 4h8" stroke="${bg}" stroke-width="2"/>`;
+  } else if (motif === 5) {
+    shapes = `<path d="M18 4L31 11V25L18 32L5 25V11Z" fill="${fg2}"/><path d="M11 18l5 6 10-13" fill="none" stroke="${bg}" stroke-width="3" stroke-linejoin="round"/>`;
+  } else if (motif === 6) {
+    shapes = `<path d="M5 5h11v11H5zm15 15h11v11H20z" fill="${fg}"/><circle cx="25" cy="10" r="6" fill="${fg2}"/><path d="M4 30l7-11 6 11Z" fill="${fg2}"/>`;
+  } else {
+    shapes = `<path d="M20 3L7 21h10l-1 12 13-19H19Z" fill="${fg}"/><circle cx="29" cy="28" r="4" fill="${fg2}"/>`;
+  }
+  const radius = Math.round(size * (motif % 2 ? 0.22 : 0.12));
+  return `<svg width="${size}" height="${size}" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" style="display:block;border-radius:${radius}px;border:1px solid ${border};background:${bg};">${shapes}</svg>`;
+}
+
+function hydrateIdenticons(scope = document) {
+  scope.querySelectorAll("[data-identicon-seed]").forEach((el) => {
+    if (el.childElementCount > 0) return;
+    el.innerHTML = createIdenticonSVG(el.dataset.identiconSeed, 38);
+  });
+}
+
+function scrollFeedToBottom(smooth = false) {
+  if (!feedScroll) return;
+  feedScroll.scrollTo({
+    top: feedScroll.scrollHeight,
+    behavior: smooth ? "smooth" : "auto",
+  });
+}
+
+function isNearFeedBottom() {
+  if (!feedScroll) return true;
+  return feedScroll.scrollHeight - feedScroll.scrollTop - feedScroll.clientHeight < 120;
+}
 
 function loadPlayerPrefs() {
   try {
@@ -50,7 +149,6 @@ export function playAudioItem({ turnId, audioUrl, rawUrl, title, subtitle }) {
     playerRawBtn.setAttribute("aria-pressed", "false");
   }
 
-  // Highlight active row without disturbing selection or scroll.
   document.querySelectorAll(".sb-msg.is-playing").forEach((el) => el.classList.remove("is-playing"));
   if (turnId) {
     const row = document.querySelector(`.sb-msg[data-turn-id="${CSS.escape(String(turnId))}"]`);
@@ -92,12 +190,18 @@ if (playerRawBtn && audioEl) {
 if (playerCloseBtn && playerDock && audioEl) {
   playerCloseBtn.addEventListener("click", () => {
     audioEl.pause();
-    playerDock.hidden = true;
+    audioEl.removeAttribute("src");
+    audioEl.load();
+    if (playerDock.classList.contains("sb-player-dock--fixed")) {
+      playerDock.hidden = true;
+    } else {
+      if (playerTitle) playerTitle.textContent = "Select a recording";
+      if (playerSub) playerSub.textContent = "Click any message to listen";
+    }
     document.querySelectorAll(".sb-msg.is-playing").forEach((el) => el.classList.remove("is-playing"));
   });
 }
 
-// Delegated click & keyboard playback for chat rows and recording play buttons.
 function activatePlayableTarget(el) {
   const audioUrl = el.dataset.audioUrl;
   if (!audioUrl) return;
@@ -111,7 +215,6 @@ function activatePlayableTarget(el) {
 }
 
 document.addEventListener("click", (e) => {
-  // Don't hijack clicks on links, buttons, or active text selections.
   const btn = e.target.closest("[data-play-btn]");
   if (btn) {
     e.preventDefault();
@@ -140,30 +243,19 @@ const navSearch = document.getElementById("nav-search");
 if (navSearch) {
   navSearch.addEventListener("input", () => {
     const q = navSearch.value.trim().toLowerCase();
+    let shown = 0;
     document.querySelectorAll(".sb-ch-link").forEach((link) => {
       const hay = (link.dataset.search || link.textContent || "").toLowerCase();
-      link.hidden = q !== "" && !hay.includes(q);
+      const match = q === "" || hay.includes(q);
+      link.hidden = !match;
+      if (match) shown++;
     });
     document.querySelectorAll(".sb-ch-group").forEach((grp) => {
       const visible = grp.querySelector(".sb-ch-link:not([hidden])");
       grp.hidden = !visible;
     });
-  });
-}
-
-// Mobile chat sidebar drawer toggle.
-const chatSidebar = document.getElementById("sidebar");
-const chatMenuBtn = document.getElementById("chat-menu-btn");
-if (chatSidebar && chatMenuBtn) {
-  chatMenuBtn.addEventListener("click", () => {
-    const open = chatSidebar.classList.toggle("is-open");
-    chatMenuBtn.setAttribute("aria-expanded", String(open));
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && chatSidebar.classList.contains("is-open")) {
-      chatSidebar.classList.remove("is-open");
-      chatMenuBtn.setAttribute("aria-expanded", "false");
-    }
+    const empty = document.getElementById("nav-empty");
+    if (empty) empty.hidden = shown > 0;
   });
 }
 
@@ -191,14 +283,9 @@ function setLiveState(state, label) {
   if (txt) txt.textContent = label;
 }
 
-function escapeTextNode(str) {
-  return document.createTextNode(str || "");
-}
-
 function formatShortTime(iso) {
   try {
-    const d = new Date(iso);
-    return d.toISOString().slice(11, 19) + " UTC";
+    return new Date(iso).toISOString().slice(11, 19) + " UTC";
   } catch (_) {
     return iso || "";
   }
@@ -240,13 +327,13 @@ function buildMessageRow(item) {
     li.classList.add("is-playing");
   }
 
-  const icon = document.createElement("div");
-  icon.className = "sb-identicon";
-  icon.setAttribute("aria-hidden", "true");
-  const initials = (item.speaker_label || "?").trim().slice(0, 2).toUpperCase();
-  icon.textContent = initials;
+  const avatar = document.createElement("div");
+  avatar.className = "sb-avatar";
+  avatar.setAttribute("aria-hidden", "true");
+  avatar.innerHTML = createIdenticonSVG(item.speaker_id || item.speaker_label || "unknown", 38);
 
   const body = document.createElement("div");
+  body.className = "sb-msg-body";
   const head = document.createElement("div");
   head.className = "sb-msg-head";
 
@@ -284,20 +371,20 @@ function buildMessageRow(item) {
   const p = document.createElement("p");
   p.className = "sb-transcript";
   if (item.transcript) {
-    p.append(escapeTextNode(item.transcript));
+    p.textContent = item.transcript;
   } else if (item.stt_status === "pending") {
     p.classList.add("sb-muted");
     p.textContent = "Transcribing…";
   } else if (item.stt_status === "error") {
     p.classList.add("sb-muted");
-    p.textContent = "Transcription unavailable (audio playable)";
+    p.textContent = "Transcription unavailable (click to play audio)";
   } else {
     p.classList.add("sb-muted");
-    p.textContent = "(No speech detected)";
+    p.textContent = "(Click to play audio)";
   }
 
   body.append(head, p);
-  li.append(icon, body);
+  li.append(avatar, body);
   return li;
 }
 
@@ -305,14 +392,13 @@ async function refreshActiveChatFeed(tgId) {
   const list = document.getElementById("chat-msg-list");
   if (!list || !tgId) return;
 
-  const nearBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120;
+  const nearBottom = isNearFeedBottom();
   try {
     const resp = await fetch(`/_ui/chat/tg/${encodeURIComponent(tgId)}`, { credentials: "same-origin" });
     if (!resp.ok) return;
     const data = await resp.json();
     const items = data.items || [];
 
-    // Bounded in-memory cache eviction
     channelCache.set(String(tgId), items);
     let total = 0;
     for (const arr of channelCache.values()) total += arr.length;
@@ -325,7 +411,6 @@ async function refreshActiveChatFeed(tgId) {
       }
     }
 
-    // Patch existing rows by stable identity or append new rows without touching active playback.
     const seenKeys = new Set();
     let addedNew = false;
 
@@ -343,14 +428,13 @@ async function refreshActiveChatFeed(tgId) {
       }
     }
 
-    // Remove gap markers that were superseded by correlated recordings.
     list.querySelectorAll(".sb-gap[data-gap-id]").forEach((el) => {
       if (!seenKeys.has(`gap:${el.dataset.gapId}`)) el.remove();
     });
 
     if (addedNew) {
       if (nearBottom) {
-        window.scrollTo({ top: document.documentElement.scrollHeight });
+        scrollFeedToBottom(true);
       } else if (newBanner) {
         newBanner.hidden = false;
       }
@@ -358,9 +442,14 @@ async function refreshActiveChatFeed(tgId) {
   } catch (_) {}
 }
 
-if (newBanner) {
+if (feedScroll && newBanner) {
+  feedScroll.addEventListener("scroll", () => {
+    if (isNearFeedBottom()) {
+      newBanner.hidden = true;
+    }
+  });
   newBanner.addEventListener("click", () => {
-    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
+    scrollFeedToBottom(true);
     newBanner.hidden = true;
   });
 }
@@ -374,12 +463,8 @@ function connectSSE(query) {
   setLiveState("reconnecting", "Connecting");
   sse = new EventSource(url);
 
-  sse.onopen = () => {
-    setLiveState("live", "Live");
-  };
-  sse.onerror = () => {
-    setLiveState("reconnecting", "Reconnecting");
-  };
+  sse.onopen = () => setLiveState("live", "Live");
+  sse.onerror = () => setLiveState("reconnecting", "Reconnecting");
   sse.addEventListener("reset", () => {
     if (chatRoot && chatRoot.dataset.tgId) {
       scheduleRefreshChatFeed(chatRoot.dataset.tgId);
@@ -397,24 +482,7 @@ function connectSSE(query) {
   });
 }
 
-if (livePill) {
-  const sseQuery = livePill.dataset.sseQuery || "";
-  connectSSE(sseQuery);
-  // Slack-style initial scroll to bottom (newest messages) unless paging older history.
-  if (chatRoot && chatRoot.dataset.tgId && !new URLSearchParams(window.location.search).has("before")) {
-    requestAnimationFrame(() => {
-      window.scrollTo({ top: document.documentElement.scrollHeight });
-    });
-  }
-  window.addEventListener("pagehide", () => {
-    if (sse) {
-      sse.close();
-      sse = null;
-    }
-  });
-}
-
-// Operator admin action buttons (retranscribe / recrop)
+// Operator admin action buttons
 document.addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-admin-action]");
   if (!btn) return;
@@ -451,7 +519,7 @@ document.addEventListener("click", async (e) => {
   }
 });
 
-// Canvas 2D Coverage stacked bar chart (resolves light-dark() tokens dynamically).
+// Canvas 2D Coverage stacked bar chart
 function initCoverageChart() {
   const canvas = document.getElementById("coverage-chart");
   const dataEl = document.getElementById("coverage-chart-data");
@@ -517,7 +585,6 @@ function initCoverageChart() {
       if (sum > maxVal) maxVal = sum;
     }
 
-    // Horizontal grid lines & Y axis labels
     ctx.strokeStyle = border;
     ctx.lineWidth = 1;
     ctx.fillStyle = muted;
@@ -554,7 +621,6 @@ function initCoverageChart() {
       }
     });
 
-    // X axis labels (first, middle, last)
     ctx.fillStyle = muted;
     ctx.textAlign = "center";
     const idxs = [0, Math.floor(buckets.length / 2), buckets.length - 1];
@@ -573,5 +639,21 @@ function initCoverageChart() {
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 }
 
+// Bootstrap on load
+hydrateIdenticons(document);
 initCoverageChart();
 loadPlayerPrefs();
+
+if (feedScroll && chatRoot && chatRoot.dataset.tgId && !new URLSearchParams(window.location.search).has("before")) {
+  scrollFeedToBottom(false);
+}
+
+if (livePill) {
+  connectSSE(livePill.dataset.sseQuery || "");
+  window.addEventListener("pagehide", () => {
+    if (sse) {
+      sse.close();
+      sse = null;
+    }
+  });
+}
