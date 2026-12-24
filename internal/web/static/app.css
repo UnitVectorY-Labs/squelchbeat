@@ -92,33 +92,6 @@ body.sb-chat-body .site-footer {
   border-color: color-mix(in srgb, var(--uvy-info) 35%, transparent);
 }
 
-/* Secondary sub-navigation tabs inside Monitor / Directory */
-.sb-subnav {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  border-bottom: 1px solid var(--uvy-border);
-  margin-bottom: var(--uvy-space-5);
-  overflow-x: auto;
-}
-.sb-subnav a {
-  font-family: var(--uvy-font-mono);
-  font-size: 0.8125rem;
-  padding: 0.625rem 0.875rem;
-  color: var(--uvy-text-muted);
-  text-decoration: none;
-  border-bottom: var(--uvy-stroke) solid transparent;
-  white-space: nowrap;
-}
-.sb-subnav a:hover {
-  color: var(--uvy-text);
-}
-.sb-subnav a[aria-current="page"] {
-  color: var(--uvy-text);
-  border-bottom-color: var(--uvy-accent);
-  font-weight: 600;
-}
-
 .sb-mono {
   font-family: var(--uvy-font-mono);
   font-variant-numeric: tabular-nums;
@@ -660,3 +633,8 @@ body.sb-chat-body .site-footer {
   .workspace .uvy-toolbar input { min-width: 0 !important; }
   .workspace th button { min-height: 2.75rem; padding-inline: .45rem; }
 }
+
+.workspace th select:not([hidden]) { display: block; width: 10rem; }
+.layout .sidebar-group { font-weight: 700; color: var(--uvy-text); }
+.sb-scope select { width: auto; }
+.sb-chat-main[aria-busy] { cursor: progress; }

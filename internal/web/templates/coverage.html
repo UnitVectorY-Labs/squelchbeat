@@ -64,7 +64,7 @@
         {{range $freqs}}
         <tr>
           <td><a href="/radio/coverage?system={{.SystemSlug}}&window={{$win}}">{{.SystemName}}</a></td>
-          <td class="sb-mono"><strong>{{fmtMHz .FreqHz}}</strong></td>
+          <td class="sb-mono"><a href="/activity?system={{.SystemSlug}}&freq={{.FreqHz}}">{{fmtMHz .FreqHz}}</a></td>
           <td class="sb-mono">{{.TotalGrants}}</td>
           <td class="sb-mono">{{.ClearGrants}}</td>
           <td class="sb-mono">{{.EncGrants}}</td>

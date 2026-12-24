@@ -10,14 +10,17 @@
 <form method="get" action="/activity" class="uvy-toolbar" style="margin-bottom:1.25rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
   <input type="hidden" name="system" value="{{.SystemSlug}}">
   {{if .Data.TGID}}<input type="hidden" name="tg" value="{{.Data.TGID}}">{{end}}
+  {{if .Data.Freq}}<input type="hidden" name="freq" value="{{.Data.Freq}}"><span class="sb-pill">{{fmtMHz .Data.Freq}}</span>{{end}}
   <select aria-label="Capture state" name="state" class="uvy-input uvy-input--mono">
     <option value="">All capture states</option>
+    <option value="encrypted"{{if eq $state "encrypted"}} selected{{end}}>Encrypted</option>
+    <option value="recorded"{{if eq $state "recorded"}} selected{{end}}>Recorded</option>
     <option value="complete"{{if eq $state "complete"}} selected{{end}}>Complete</option>
     <option value="observing"{{if eq $state "observing"}} selected{{end}}>Observing</option>
     <option value="unavailable"{{if eq $state "unavailable"}} selected{{end}}>Unavailable</option>
   </select>
   <button type="submit" class="uvy-button uvy-button--primary">Filter</button>
-  {{if or .SystemSlug $state .Data.TGID}}
+  {{if or .SystemSlug $state .Data.TGID .Data.Freq}}
   <a class="uvy-button" href="/activity">Reset</a>
   {{end}}
 </form>
@@ -34,7 +37,7 @@
           <th>Time (UTC)</th>
           <th>Talkgroup</th>
           <th>Frequency</th>
-          <th>Speaker</th>
+          <th>First speaker</th>
           <th>Status</th>
           <th>Collector</th>
         </tr>

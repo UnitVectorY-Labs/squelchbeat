@@ -993,7 +993,7 @@ func (s *Server) getSpeaker(ctx context.Context, unitID int64) (*SpeakerView, []
 	return &u, tgs, items, nil
 }
 
-func (s *Server) listActivity(ctx context.Context, systemSlug string, tgID int64, stateFilter string, limit int) ([]ActivityEventView, error) {
+func (s *Server) listActivity(ctx context.Context, systemSlug string, tgID, freq int64, stateFilter string, limit int) ([]ActivityEventView, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 100
 	}
@@ -1009,7 +1009,16 @@ func (s *Server) listActivity(ctx context.Context, systemSlug string, tgID int64
 	if tgID > 0 {
 		where = append(where, "e.talkgroup_id = "+arg(tgID))
 	}
-	if stateFilter != "" {
+	if freq > 0 {
+		where = append(where, "e.freq_hz = "+arg(freq))
+	}
+	switch stateFilter {
+	case "recorded":
+		where = append(where, "e.call_id IS NOT NULL")
+	case "encrypted":
+		where = append(where, "e.encrypted_observed")
+	case "":
+	default:
 		where = append(where, "e.capture_state = "+arg(stateFilter))
 	}
 	whereSQL := ""
@@ -1029,7 +1038,8 @@ func (s *Server) listActivity(ctx context.Context, systemSlug string, tgID int64
  SELECT id,system_id,talkgroup_id,unit_id,call_id,collector_id,protocol,occurred_at,freq_hz,in_window,clear_observed,encrypted_observed,recording_expected,capture_state,encryption_alg
  FROM radio_events WHERE call_id IS NULL
  UNION ALL
- SELECT 0,system_id,talkgroup_id,NULL,id,collector_id,protocol,started_at,freq_hz,true,true,false,true,'complete',''
+ SELECT 0,system_id,talkgroup_id,(SELECT unit_id FROM call_turns WHERE call_id=calls.id ORDER BY turn_idx LIMIT 1),
+        id,collector_id,protocol,started_at,freq_hz,true,true,false,true,'complete',''
  FROM calls
  ) e
  JOIN systems s ON s.id=e.system_id

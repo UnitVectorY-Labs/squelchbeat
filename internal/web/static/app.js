@@ -469,7 +469,7 @@ if (chatRoot) {
     const request = pending = new AbortController();
     main.setAttribute("aria-busy", "true");
     try {
-      const response = await fetch(url, {signal: request.signal});
+      const response = await fetch(url, {signal: request.signal, headers: {"X-Chat-Feed": "1"}});
       if (!response.ok) throw Error(response.status);
       const doc = new DOMParser().parseFromString(await response.text(), "text/html");
       if (request.signal.aborted) return;
@@ -490,7 +490,6 @@ if (chatRoot) {
         else link.removeAttribute("aria-current");
       }
       for (const child of [...main.children]) if (child !== dock) child.remove();
-      next.querySelector("#player-dock")?.remove();
       main.prepend(...next.children);
       hydrateIdenticons(main);
       bindFeed();
@@ -730,7 +729,7 @@ function enhanceTable(table) {
   function filterRows() {
     let shown = 0;
     for (const row of rows) {
-      row.hidden = [...filters].some(([i, query]) => !row.cells[i].textContent.toLowerCase().includes(query));
+      row.hidden = [...filters].some(([i, matches]) => !matches(row.cells[i].textContent.trim().toLowerCase()));
       if (!row.hidden) shown++;
     }
     count.textContent = shown + " of " + rows.length + " rows on this page";
@@ -757,9 +756,14 @@ function enhanceTable(table) {
     toggle.setAttribute("aria-label", "Filter " + label);
     toggle.setAttribute("aria-expanded", "false");
     toggle.innerHTML = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M1 2h14L10 8v5l-4 1V8Z"/></svg>';
-    const input = document.createElement("input");
+    const choices = ["Status", "Category", "Encryption", "Collector", "System", "County"].includes(label);
+    const input = document.createElement(choices ? "select" : "input");
+    if (choices) {
+      input.add(new Option("All", ""));
+      const values = new Set(rows.map(row => row.cells[i].textContent.trim()));
+      for (const value of [...values].sort(collator.compare)) input.add(new Option(value));
+    } else input.type = "search";
     input.hidden = true;
-    input.type = "search";
     input.placeholder = label;
     input.setAttribute("aria-label", "Search " + label);
     toggle.onclick = () => {
@@ -771,7 +775,9 @@ function enhanceTable(table) {
       } else input.focus();
     };
     input.oninput = () => {
-      filters.set(i, input.value.trim().toLowerCase());
+      const query = input.value.trim().toLowerCase();
+      if (query) filters.set(i, value => choices ? value === query : value.includes(query));
+      else filters.delete(i);
       filterRows();
     };
     th.replaceChildren(sort, toggle, input);

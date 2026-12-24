@@ -105,7 +105,7 @@ func (l *logReader) scan(ctx context.Context, cfg TrunkRecorderConfig, outbox *O
 					break
 				} // Retry partial lines once the writer finishes.
 				ev := l.parse(line, cfg)
-				if ev != nil && !ev.OccurredAt.AsTime().Before(cutoff) {
+				if ev != nil && !ev.OccurredAt.AsTime().Before(cutoff) && !outbox.HasSourceKey("encrypted/"+ev.TransmissionId) {
 					if err = outbox.EnqueueEvent("encrypted/"+ev.TransmissionId, ev); err != nil {
 						logger.Warn("enqueue encrypted grant", "err", err)
 						break

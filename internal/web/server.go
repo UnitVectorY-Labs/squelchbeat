@@ -333,7 +333,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, tmplName string,
 		base.Detail = base.Section
 	}
 	base.Scope = map[string]string{}
-	for _, key := range []string{"window", "state", "q", "multi", "dead", "region", "category"} {
+	for _, key := range []string{"window", "state", "q", "multi", "dead", "region", "freq", "category"} {
 		if value := r.URL.Query().Get(key); value != "" {
 			base.Scope[key] = value
 		}
@@ -343,7 +343,14 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, tmplName string,
 		base.CSRFToken = s.issueCSRFToken(w, r)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := t.ExecuteTemplate(w, "layout.html", base); err != nil {
+	layout := "layout.html"
+	if base.IsChatLayout {
+		w.Header().Add("Vary", "X-Chat-Feed")
+		if r.Header.Get("X-Chat-Feed") == "1" {
+			layout = "feed"
+		}
+	}
+	if err := t.ExecuteTemplate(w, layout, base); err != nil {
 		s.logger.Error("render template failed", "template", tmplName, "err", err)
 	}
 }
@@ -518,7 +525,7 @@ func (s *Server) handleTalkgroupDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	systems, _ := s.listSystems(ctx)
-	events, _ := s.listActivity(ctx, "", tgID, "", 40)
+	events, _ := s.listActivity(ctx, "", tgID, 0, "", 40)
 	recentCalls, _, _ := s.listRecordings(ctx, RecordingsFilter{TGID: tgID, Page: 1, PageSize: 15})
 
 	s.render(w, r, "talkgroup_detail.html", pageBase{
@@ -589,7 +596,8 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 	tgID, _ := strconv.ParseInt(r.URL.Query().Get("tg"), 10, 64)
 	state := strings.TrimSpace(r.URL.Query().Get("state"))
 	systems, _ := s.listSystems(ctx)
-	events, err := s.listActivity(ctx, sysSlug, tgID, state, 120)
+	freq, _ := strconv.ParseInt(r.URL.Query().Get("freq"), 10, 64)
+	events, err := s.listActivity(ctx, sysSlug, tgID, freq, state, 120)
 	if err != nil {
 		s.logger.Error("activity", "err", err)
 		http.Error(w, "Activity unavailable", 500)
@@ -602,7 +610,7 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 		SystemSlug: sysSlug,
 		Systems:    systems,
 		Data: map[string]any{
-			"State":  state,
+			"State": state, "Freq": freq,
 			"TGID":   tgID,
 			"Events": events,
 		},
@@ -667,11 +675,14 @@ func (s *Server) renderChatPage(w http.ResponseWriter, r *http.Request, tgID int
 		queryWin = ""
 	}
 
-	systems, _ := s.listSystems(ctx)
-	tgs, _ := s.listTalkgroups(ctx, sysSlug, true, queryWin)
-	if len(tgs) == 0 && queryWin != "" {
-		// Fall back to all-time active chat channels so sidebar isn't empty on fresh deployments.
-		tgs, _ = s.listTalkgroups(ctx, sysSlug, true, "")
+	var tgs []TalkgroupView
+	if r.Header.Get("X-Chat-Feed") != "1" || (tgID == 0 && speakerID == 0) {
+		var err error
+		tgs, err = s.listTalkgroups(ctx, sysSlug, true, queryWin)
+		if err == nil && len(tgs) == 0 && queryWin != "" {
+			// Fall back to all-time active chat channels so sidebar isn't empty on fresh deployments.
+			tgs, _ = s.listTalkgroups(ctx, sysSlug, true, "")
+		}
 	}
 	groups := groupChannels(tgs)
 
@@ -719,8 +730,8 @@ func (s *Server) renderChatPage(w http.ResponseWriter, r *http.Request, tgID int
 		NavSection:   "chat",
 		IsChatLayout: true,
 		SystemSlug:   sysSlug,
-		Systems:      systems,
-		SSEQuery:     sseQuery,
+
+		SSEQuery: sseQuery,
 		Data: map[string]any{
 			"Window":        window,
 			"Groups":        groups,

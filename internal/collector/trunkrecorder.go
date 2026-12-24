@@ -83,16 +83,27 @@ type tgCSVMeta struct {
 
 // RunTrunkRecorderAdapter watches trunk-recorder completed WAV/JSON pairs and feeds them into the Outbox.
 func RunTrunkRecorderAdapter(ctx context.Context, cfg TrunkRecorderConfig, outbox *Outbox, logger *slog.Logger) {
-	logs := newLogReader(cfg, logger)
+	// Backfilling logs can take minutes on SD storage. Keep the WAV scan independent.
+	if logs := newLogReader(cfg, logger); logs != nil {
+		go func() {
+			tick := time.NewTicker(3 * time.Second)
+			defer tick.Stop()
+			for {
+				logs.scan(ctx, cfg, outbox, logger)
+				select {
+				case <-ctx.Done():
+					return
+				case <-tick.C:
+				}
+			}
+		}()
+	}
 	tgMap := loadTalkgroupsCSV(cfg.TalkgroupsCSV)
 	seen := make(map[string]struct{})
 	ticker := time.NewTicker(3 * time.Second)
 	defer ticker.Stop()
 
 	scanOnce := func() {
-		if logs != nil {
-			logs.scan(ctx, cfg, outbox, logger)
-		}
 		if cfg.RecordingsDir == "" {
 			return
 		}

@@ -1,7 +1,9 @@
 package web
 
 import (
+	"bytes"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,5 +45,28 @@ func TestWebTemplatesCompileAndHelpers(t *testing.T) {
 	dec, err := decodeChatCursor(encodeChatCursor(cur))
 	if err != nil || dec.ItemID != 42 || dec.Kind != "turn" {
 		t.Fatalf("cursor round-trip failed: %+v err=%v", dec, err)
+	}
+}
+
+func TestFeedFragment(t *testing.T) {
+	srv, err := NewServer(nil, nil, &config.Config{}, "test", slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := pageBase{Title: "Test", IsChatLayout: true, Data: map[string]any{"ActiveTG": &TalkgroupView{ID: 7}, "Window": "6h"}}
+	for _, name := range []string{"layout.html", "feed"} {
+		var out bytes.Buffer
+		if err := srv.pages["chat.html"].ExecuteTemplate(&out, name, base); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []string{"sidebar", "player-dock", "feed-scroll"} {
+			want := 1
+			if name == "feed" && id != "feed-scroll" {
+				want = 0
+			}
+			if strings.Count(out.String(), `id="`+id+`"`) != want {
+				t.Errorf("%s: unexpected %s count", name, id)
+			}
+		}
 	}
 }
