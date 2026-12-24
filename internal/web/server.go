@@ -370,6 +370,7 @@ func (s *Server) handleCoverage(w http.ResponseWriter, r *http.Request) {
 	}
 	systems, _ := s.listSystems(ctx)
 	freqs, buckets, _ := s.loadCoverage(ctx, sysSlug, window)
+	siteFreqs, _ := s.listConfiguredSiteFreqs(ctx, sysSlug)
 
 	s.render(w, r, "coverage.html", pageBase{
 		Title:      "Coverage — Squelchbeat",
@@ -378,9 +379,10 @@ func (s *Server) handleCoverage(w http.ResponseWriter, r *http.Request) {
 		SystemSlug: sysSlug,
 		Systems:    systems,
 		Data: map[string]any{
-			"Window":  window,
-			"Freqs":   freqs,
-			"Buckets": buckets,
+			"Window":    window,
+			"Freqs":     freqs,
+			"Buckets":   buckets,
+			"SiteFreqs": siteFreqs,
 		},
 	})
 }

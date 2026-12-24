@@ -173,7 +173,16 @@ const chatRoot = document.getElementById("chat-workspace");
 const newBanner = document.getElementById("new-messages-banner");
 
 let sse = null;
+let refreshTimer = null;
 const channelCache = new Map();
+
+function scheduleRefreshChatFeed(tgId) {
+  if (refreshTimer) return;
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null;
+    refreshActiveChatFeed(tgId);
+  }, 750);
+}
 
 function setLiveState(state, label) {
   if (!livePill) return;
@@ -373,7 +382,7 @@ function connectSSE(query) {
   };
   sse.addEventListener("reset", () => {
     if (chatRoot && chatRoot.dataset.tgId) {
-      refreshActiveChatFeed(chatRoot.dataset.tgId);
+      scheduleRefreshChatFeed(chatRoot.dataset.tgId);
     }
   });
   sse.addEventListener("change", (ev) => {
@@ -381,7 +390,7 @@ function connectSSE(query) {
       const msg = JSON.parse(ev.data);
       if (chatRoot && chatRoot.dataset.tgId) {
         if (!msg.talkgroup_id || String(msg.talkgroup_id) === String(chatRoot.dataset.tgId)) {
-          refreshActiveChatFeed(chatRoot.dataset.tgId);
+          scheduleRefreshChatFeed(chatRoot.dataset.tgId);
         }
       }
     } catch (_) {}
@@ -391,6 +400,12 @@ function connectSSE(query) {
 if (livePill) {
   const sseQuery = livePill.dataset.sseQuery || "";
   connectSSE(sseQuery);
+  window.addEventListener("pagehide", () => {
+    if (sse) {
+      sse.close();
+      sse = null;
+    }
+  });
 }
 
 // Operator admin action buttons (retranscribe / recrop)

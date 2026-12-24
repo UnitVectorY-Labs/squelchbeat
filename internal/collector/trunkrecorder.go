@@ -27,12 +27,13 @@ type TrunkRecorderConfig struct {
 	CollectorName  string
 	Host           string
 	RecordingsDir  string
-	TrunkConfig    string // path to trunk-recorder config.json
-	TalkgroupsCSV  string // optional trunk-recorder talkgroups.csv
-	SystemSlug     string // default system slug if shortName mapping not set
-	SiteSlug       string // default site slug
+	TrunkConfig    string            // path to trunk-recorder config.json
+	TalkgroupsCSV  string            // optional trunk-recorder talkgroups.csv
+	SystemSlug     string            // default system slug if shortName mapping not set
+	SiteSlug       string            // default site slug
 	SystemMap      map[string]string // trunk-recorder shortName -> canonical system_slug
 	SiteMap        map[string]string // trunk-recorder shortName -> canonical site_slug
+	MaxAgeHours    int               // optional max file age to ingest (0 = unlimited)
 }
 
 type trConfigJSON struct {
@@ -80,13 +81,26 @@ type tgCSVMeta struct {
 // RunTrunkRecorderAdapter watches trunk-recorder completed WAV/JSON pairs and feeds them into the Outbox.
 func RunTrunkRecorderAdapter(ctx context.Context, cfg TrunkRecorderConfig, outbox *Outbox, logger *slog.Logger) {
 	tgMap := loadTalkgroupsCSV(cfg.TalkgroupsCSV)
-	ticker := time.NewTicker(2 * time.Second)
+	seen := make(map[string]struct{})
+	ticker := time.NewTicker(3 * time.Second)
 	defer ticker.Stop()
 
 	scanOnce := func() {
 		if cfg.RecordingsDir == "" {
 			return
 		}
+		var cutoff time.Time
+		if cfg.MaxAgeHours > 0 {
+			cutoff = time.Now().Add(-time.Duration(cfg.MaxAgeHours) * time.Hour)
+		}
+
+		type candidate struct {
+			path    string
+			rel     string
+			modTime time.Time
+		}
+		var candidates []candidate
+
 		_ = filepath.WalkDir(cfg.RecordingsDir, func(p string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".json") {
 				return nil
@@ -95,18 +109,42 @@ func RunTrunkRecorderAdapter(ctx context.Context, cfg TrunkRecorderConfig, outbo
 			if err != nil {
 				return nil
 			}
-			if outbox.HasSourceKey(rel) {
+			if _, ok := seen[rel]; ok {
 				return nil
 			}
-			// Check for matching .wav file (trunk-recorder writes .wav then .json).
-			wavPath := strings.TrimSuffix(p, ".json") + ".wav"
-			rawJSON, err := os.ReadFile(p)
+			info, err := d.Info()
 			if err != nil {
 				return nil
 			}
+			if !cutoff.IsZero() && info.ModTime().Before(cutoff) {
+				seen[rel] = struct{}{}
+				return nil
+			}
+			if outbox.HasSourceKey(rel) {
+				seen[rel] = struct{}{}
+				return nil
+			}
+			candidates = append(candidates, candidate{path: p, rel: rel, modTime: info.ModTime()})
+			return nil
+		})
+
+		// Process newest files first so live traffic is never delayed behind historical backfill.
+		sort.Slice(candidates, func(i, j int) bool { return candidates[i].modTime.After(candidates[j].modTime) })
+
+		// Bound per-tick ingestion batch so CPU/IO stay smooth on Raspberry Pi hardware.
+		limit := min(len(candidates), 40)
+		for _, c := range candidates[:limit] {
+			p := c.path
+			rel := c.rel
+			wavPath := strings.TrimSuffix(p, ".json") + ".wav"
+			rawJSON, err := os.ReadFile(p)
+			if err != nil {
+				continue
+			}
 			var meta trCallJSON
 			if err := json.Unmarshal(rawJSON, &meta); err != nil {
-				return nil
+				seen[rel] = struct{}{}
+				continue
 			}
 
 			sysSlug := cfg.SystemSlug
@@ -118,7 +156,8 @@ func RunTrunkRecorderAdapter(ctx context.Context, cfg TrunkRecorderConfig, outbo
 				siteSlug = mapped
 			}
 			if sysSlug == "" || siteSlug == "" {
-				return nil
+				seen[rel] = struct{}{}
+				continue
 			}
 
 			startedAt := time.Unix(meta.StartTime, 0).UTC()
@@ -163,18 +202,21 @@ func RunTrunkRecorderAdapter(ctx context.Context, cfg TrunkRecorderConfig, outbo
 				}
 				if err := outbox.EnqueueEvent(rel, ev); err != nil {
 					logger.Warn("enqueue encrypted event failed", "file", rel, "err", err)
+				} else {
+					seen[rel] = struct{}{}
 				}
-				return nil
+				continue
 			}
 
 			// Clear call: require completed valid WAV file.
 			wavBytes, err := os.ReadFile(wavPath)
 			if err != nil {
-				return nil
+				continue
 			}
 			wavInfo, err := audio.ValidatePCM16WAV(wavBytes)
 			if err != nil {
-				return nil
+				seen[rel] = struct{}{}
+				continue
 			}
 
 			alphaTag := strings.TrimSpace(meta.TalkgroupTag)
@@ -216,9 +258,10 @@ func RunTrunkRecorderAdapter(ctx context.Context, cfg TrunkRecorderConfig, outbo
 
 			if err := outbox.EnqueueCall(rel, bc, wavBytes); err != nil {
 				logger.Warn("enqueue call failed", "file", rel, "err", err)
+			} else {
+				seen[rel] = struct{}{}
 			}
-			return nil
-		})
+		}
 	}
 
 	scanOnce()

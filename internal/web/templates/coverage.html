@@ -2,6 +2,7 @@
 {{$win := .Data.Window}}
 {{$freqs := .Data.Freqs}}
 {{$buckets := .Data.Buckets}}
+{{$siteFreqs := .Data.SiteFreqs}}
 
 <div class="uvy-page-header" style="display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
   <div>
@@ -45,8 +46,47 @@
   <script id="coverage-chart-data" type="application/json">{{toJSON $buckets}}</script>
 </div>
 
-<div class="uvy-panel">
-  <h2 style="margin-top:0;">Observed frequencies</h2>
+<section class="uvy-panel" style="margin-bottom:var(--uvy-space-5);">
+  <div class="uvy-panel__header">
+    <h2>Monitored systems &amp; configured frequencies</h2>
+    <span class="uvy-count">{{len $siteFreqs}} sites</span>
+  </div>
+  {{if not $siteFreqs}}
+  <p class="sb-muted">No sites configured yet.</p>
+  {{else}}
+  <div class="table-wrap" tabindex="0">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">System</th>
+          <th scope="col">Site</th>
+          <th scope="col">Status</th>
+          <th scope="col">Configured frequencies</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range $siteFreqs}}
+        <tr>
+          <td class="sb-mono"><strong><a href="/radio/coverage?system={{.SystemSlug}}&window={{$win}}">{{.SystemName}}</a></strong> <span class="sb-muted">({{.Protocol}})</span></td>
+          <td class="sb-mono">{{.SiteName}}</td>
+          <td>{{if .Active}}<span class="sb-pill sb-pill--ok">monitored</span>{{else}}<span class="sb-pill sb-pill--info">inactive</span>{{end}}</td>
+          <td class="sb-mono">
+            {{range .KnownFreqsHz}}
+            <span class="sb-pill" style="margin:0.1rem;">{{fmtMHz .}}</span>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+</section>
+
+<section class="uvy-panel">
+  <div class="uvy-panel__header">
+    <h2>Observed grant frequencies ({{$win}})</h2>
+  </div>
   {{if not $freqs}}
   <p class="sb-muted">No RF grant events recorded in this window.</p>
   {{else}}
@@ -77,5 +117,5 @@
     </table>
   </div>
   {{end}}
-</div>
+</section>
 {{end}}

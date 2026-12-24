@@ -380,10 +380,11 @@ func (w *Worker) claimNextJob(ctx context.Context) (*Job, error) {
 	}
 
 	// 1-in-10 backfill fairness: every 10th claim prefers lower-priority backfill work if available.
+	// Always prioritize fast audio_crop ahead of slow STT so calls become playable immediately.
 	preferBackfill := (w.claimCounter.Add(1) % 10) == 0
-	orderClause := "ORDER BY priority DESC, available_at ASC, id ASC"
+	orderClause := "ORDER BY (job_type = 'audio_crop') DESC, priority DESC, available_at ASC, id ASC"
 	if preferBackfill {
-		orderClause = "ORDER BY (priority < 100) DESC, priority DESC, available_at ASC, id ASC"
+		orderClause = "ORDER BY (job_type = 'audio_crop') DESC, (priority < 100) DESC, priority DESC, available_at ASC, id ASC"
 	}
 
 	leaseToken := uuid.Must(uuid.NewV7())

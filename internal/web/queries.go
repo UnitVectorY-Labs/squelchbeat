@@ -403,6 +403,46 @@ type CoverageBucket struct {
 	Other      int64     `json:"other"`
 }
 
+type SiteFreqSummary struct {
+	SystemSlug       string
+	SystemName       string
+	Protocol         string
+	SiteName         string
+	Active           bool
+	ControlChannelHz *int64
+	KnownFreqsHz     []int64
+}
+
+func (s *Server) listConfiguredSiteFreqs(ctx context.Context, systemSlug string) ([]SiteFreqSummary, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT s.slug, s.display_name, s.protocol, st.display_name,
+		       EXISTS (
+		           SELECT 1 FROM collector_systems cs
+		           JOIN collectors c ON c.id = cs.collector_id
+		           WHERE cs.system_id = s.id
+		             AND c.status IN ('online', 'degraded')
+		             AND c.last_heartbeat_at > now() - interval '25 seconds'
+		       ) AS active,
+		       st.control_channel_hz, st.known_frequencies_hz
+		FROM systems s
+		JOIN sites st ON st.system_id = s.id
+		WHERE ($1 = '' OR s.slug = $1)
+		ORDER BY active DESC, s.display_name ASC, st.display_name ASC
+	`, systemSlug)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SiteFreqSummary
+	for rows.Next() {
+		var r SiteFreqSummary
+		if err := rows.Scan(&r.SystemSlug, &r.SystemName, &r.Protocol, &r.SiteName, &r.Active, &r.ControlChannelHz, &r.KnownFreqsHz); err == nil {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
 func (s *Server) loadCoverage(ctx context.Context, systemSlug string, window string) ([]CoverageFreqRow, []CoverageBucket, error) {
 	interval := "24 hours"
 	binSize := "1 hour"

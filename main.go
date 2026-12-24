@@ -311,6 +311,7 @@ func runShipP25(ctx context.Context, args []string, logger *slog.Logger) error {
 		host, _ = os.Hostname()
 	}
 
+	maxAgeHours, _ := strconv.Atoi(os.Getenv("TRUNK_MAX_AGE_HOURS"))
 	trCfg := collector.TrunkRecorderConfig{
 		CollectorID:   collectorID,
 		CollectorName: strings.TrimSpace(os.Getenv("COLLECTOR_NAME")),
@@ -322,6 +323,7 @@ func runShipP25(ctx context.Context, args []string, logger *slog.Logger) error {
 		SiteSlug:      strings.TrimSpace(os.Getenv("SITE_SLUG")),
 		SystemMap:     parseKVMap(os.Getenv("SYSTEM_MAP")),
 		SiteMap:       parseKVMap(os.Getenv("SITE_MAP")),
+		MaxAgeHours:   maxAgeHours,
 	}
 
 	go collector.RunTrunkRecorderAdapter(ctx, trCfg, outbox, logger)

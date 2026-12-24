@@ -9,8 +9,16 @@
 <div id="chat-workspace" class="sb-chat-shell"{{if $activeTG}} data-tg-id="{{$activeTG.ID}}"{{end}}>
   <aside id="sidebar" class="sb-chat-sidebar" aria-label="Talkgroup channels">
     <div class="sb-chat-sidebar-head">
-      <label class="sr-only" for="nav-search">Filter talkgroups</label>
-      <input id="nav-search" class="uvy-input" type="search" placeholder="Filter channels…" autocomplete="off">
+      <div class="sb-sidebar-toprow">
+        <span class="sb-mono" style="font-size:0.75rem;font-weight:600;color:var(--uvy-text-muted);">Channels</span>
+        <button id="menu-close" class="icon-button sidebar-close" type="button" aria-label="Close navigation" hidden>
+          <svg class="icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="nav-filters">
+        <label class="sr-only" for="nav-search">Filter talkgroups</label>
+        <input id="nav-search" class="uvy-input--mono" type="search" placeholder="Filter channels…" autocomplete="off" style="width:100%;">
+      </div>
       <div class="sb-win-group" role="group" aria-label="Channel activity window">
         <a class="sb-win-btn" href="?window=6h{{if .SystemSlug}}&system={{.SystemSlug}}{{end}}"{{if eq $win "6h"}} aria-current="true"{{end}}>6h</a>
         <a class="sb-win-btn" href="?window=24h{{if .SystemSlug}}&system={{.SystemSlug}}{{end}}"{{if eq $win "24h"}} aria-current="true"{{end}}>24h</a>
@@ -43,6 +51,7 @@
         {{end}}
       </div>
       {{end}}
+      <p id="nav-empty" class="uvy-hint" style="padding:0.5rem 0.75rem;" hidden>No channels match.</p>
     </div>
   </aside>
 
@@ -61,6 +70,10 @@
         </div>
       </div>
       <div class="sb-chat-header-meta">
+        <span id="live-status" class="sb-live-pill" data-state="reconnecting" data-sse-query="{{.SSEQuery}}" aria-live="polite">
+          <span class="sb-live-dot" aria-hidden="true"></span>
+          <span class="sb-live-text">Connecting</span>
+        </span>
         <a class="uvy-button" href="/recordings?tg={{$activeTG.ID}}">Recordings</a>
         <a class="uvy-button" href="/talkgroups/{{$activeTG.ID}}">Details</a>
       </div>
@@ -177,14 +190,28 @@
     </div>
 
     {{else}}
-    <div style="padding:3rem 1.5rem;max-width:40rem;">
-      <h1 style="font-family:var(--uvy-font-mono);font-size:1.25rem;margin-top:0;">Select a talkgroup channel</h1>
+    <div style="padding:2rem;max-width:48rem;">
+      <h1 style="font-family:var(--uvy-font-mono);font-size:1.35rem;margin-top:0;">Live radio talkgroups</h1>
       <p class="sb-muted">
-        Choose an active talkgroup from the sidebar to follow live radio conversations chronologically with inline audio playback.
+        Select a talkgroup from the sidebar to follow transmissions chronologically with inline audio playback. Click any message or press <kbd>Enter</kbd> / <kbd>Space</kbd> to listen in the docked player.
       </p>
-      <p class="sb-muted">
-        Click any message or press <kbd>Enter</kbd> / <kbd>Space</kbd> to listen in the docked player.
-      </p>
+      {{if $groups}}
+      <div style="display:grid;gap:1rem;margin-top:1.5rem;">
+        {{range $g := $groups}}
+        <section class="uvy-panel">
+          <div class="uvy-panel__header">
+            <h2>{{$g.SystemName}}</h2>
+            <span class="uvy-count">{{len $g.Channels}} active</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
+            {{range $ch := $g.Channels}}
+            <a class="sb-pill" href="/chat/tg/{{$ch.ID}}?window={{$win}}"># {{$ch.DisplayTitle}} ({{$ch.RecentCount}})</a>
+            {{end}}
+          </div>
+        </section>
+        {{end}}
+      </div>
+      {{end}}
     </div>
     {{end}}
   </section>
