@@ -10,6 +10,9 @@
 </div>
 
 <form method="get" action="/recordings" class="uvy-toolbar" style="margin-bottom:1.25rem;display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+  {{if $f.TGID}}<input type="hidden" name="tg" value="{{$f.TGID}}">{{end}}
+  {{if $f.UnitID}}<input type="hidden" name="unit" value="{{$f.UnitID}}">{{end}}
+  {{if $f.Category}}<input type="hidden" name="category" value="{{$f.Category}}">{{end}}
   <label class="sr-only" for="rec-q">Search transcripts</label>
   <input id="rec-q" class="uvy-input" type="search" name="q" value="{{$f.Query}}" placeholder="Search transcripts…" style="flex:1;min-width:14rem;">
   <select name="system" class="uvy-input uvy-input--mono">
@@ -31,6 +34,7 @@
 </form>
 
 <div class="sb-mono sb-muted" style="font-size:0.8125rem;margin-bottom:0.75rem;">
+  {{if $f.TGID}}Selected talkgroup · {{end}}{{if $f.UnitID}}Selected speaker · {{end}}{{if $f.Category}}Category: {{$f.Category}} · {{end}}
   Showing {{len $calls}} of {{$total}} recordings (page {{$f.Page}} of {{$totalPages}})
 </div>
 
@@ -61,7 +65,7 @@
           <td class="sb-mono">{{$c.SystemName}}</td>
           {{end}}
           <td class="sb-mono">
-            <a href="/chat/tg/{{$c.TalkgroupID}}"><strong>{{$c.TalkgroupLabel}}</strong></a>
+            <a href="/talkgroups/{{$c.TalkgroupID}}"><strong>{{$c.TalkgroupLabel}}</strong></a>
             <div class="sb-muted" style="font-size:0.75rem;">TG {{$c.TalkgroupNum}}{{if $c.Category}} · {{$c.Category}}{{end}}</div>
           </td>
           <td class="sb-mono" style="white-space:nowrap;">
@@ -133,11 +137,11 @@
 {{if gt $totalPages 1}}
 <div style="display:flex;justify-content:space-between;align-items:center;margin-top:1rem;">
   {{if gt $f.Page 1}}
-  <a class="uvy-button" href="/recordings?page={{sub $f.Page 1}}&q={{$f.Query}}&system={{$f.SystemSlug}}{{if $f.MultiOnly}}&multi=1{{end}}{{if $f.IncludeDead}}&dead=1{{end}}">Previous</a>
+  <a class="uvy-button" href="{{$f.PageURL (sub $f.Page 1)}}">Previous</a>
   {{else}}<span></span>{{end}}
   <span class="sb-mono sb-muted">Page {{$f.Page}} / {{$totalPages}}</span>
   {{if lt $f.Page $totalPages}}
-  <a class="uvy-button" href="/recordings?page={{add $f.Page 1}}&q={{$f.Query}}&system={{$f.SystemSlug}}{{if $f.MultiOnly}}&multi=1{{end}}{{if $f.IncludeDead}}&dead=1{{end}}">Next</a>
+  <a class="uvy-button" href="{{$f.PageURL (add $f.Page 1)}}">Next</a>
   {{else}}<span></span>{{end}}
 </div>
 {{end}}

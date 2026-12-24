@@ -58,7 +58,7 @@ Configuration is supplied via environment variables (with matching CLI flags) fo
 | `SQUELCHBEAT_WORKER_JOBS` | `worker` | `audio_crop,stt_transcribe,blob_gc,reconcile,stt_bulk` | Enabled job types for this worker replica. |
 | `SQUELCHBEAT_WORKER_CONCURRENCY` | `worker` | `2` | Concurrent jobs per worker process. |
 | `SQUELCHBEAT_WORKER_STT_CONCURRENCY` | `worker` | `1` | STT subset of total concurrency; reject values above total. |
-| `SQUELCHBEAT_WORKER_STT_REQUESTS_PER_MINUTE` | `worker` | `30` | Per-replica catch-up limit; size replicas to provider quota. |
+| `SQUELCHBEAT_WORKER_STT_REQUESTS_PER_MINUTE` | `worker` | `30` | Per-replica catch-up limit; `0` disables rate limiting while concurrency remains bounded. Size replicas to provider quota. |
 | `SQUELCHBEAT_WORKER_ADDR` | `worker` | `:8083` | Internal health/metrics listener. |
 | `SQUELCHBEAT_STT_LANGUAGE` | `worker` | — | Optional transcription language code. |
 | `SQUELCHBEAT_WORKER_LEASE_SEC` | `worker` | `120` | Renewable job lease; renew at most every quarter lease duration. |

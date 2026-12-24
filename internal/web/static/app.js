@@ -238,6 +238,25 @@ document.addEventListener("keydown", (e) => {
   activatePlayableTarget(msg);
 });
 
+// Keep the chosen channel at the same position across server-rendered chat pages.
+// Anchor to the link as activity can reorder channels between requests.
+const channelPane = document.querySelector(".sb-chat-channels");
+const channelNavKey = "sb-channel-navigation";
+if (channelPane) {
+  channelPane.addEventListener("click", (event) => {
+    const link = event.target.closest(".sb-ch-link");
+    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    try {
+      sessionStorage.setItem(channelNavKey, JSON.stringify({
+        path: new URL(link.href).pathname,
+        scroll: channelPane.scrollTop,
+        offset: link.getBoundingClientRect().top - channelPane.getBoundingClientRect().top,
+        search: document.getElementById("nav-search")?.value || "",
+      }));
+    } catch (_) {}
+  });
+}
+
 // Client-side sidebar talkgroup filter (#nav-search).
 const navSearch = document.getElementById("nav-search");
 if (navSearch) {
@@ -257,6 +276,24 @@ if (navSearch) {
     const empty = document.getElementById("nav-empty");
     if (empty) empty.hidden = shown > 0;
   });
+}
+
+if (channelPane) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(channelNavKey) || "null");
+    sessionStorage.removeItem(channelNavKey);
+    if (saved?.path === location.pathname) {
+      if (navSearch) {
+        navSearch.value = saved.search;
+        navSearch.dispatchEvent(new Event("input"));
+      }
+      channelPane.scrollTop = saved.scroll;
+      const active = channelPane.querySelector('.sb-ch-link[aria-current="page"]');
+      if (active) {
+        channelPane.scrollTop += active.getBoundingClientRect().top - channelPane.getBoundingClientRect().top - saved.offset;
+      }
+    }
+  } catch (_) {}
 }
 
 // Live SSE connection + bounded in-memory chat store.
