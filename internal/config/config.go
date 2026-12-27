@@ -58,6 +58,7 @@ type Config struct {
 	WebAdminEnabled      bool
 	WebTrustedProxyCIDRs []string
 	WebSessionKeyFile    string
+	TalkgroupsFile       string
 }
 
 // Load reads configuration from SQUELCHBEAT_* environment variables with defaults.
@@ -95,6 +96,7 @@ func Load() (*Config, error) {
 		WebAdminEnabled:            envBool("SQUELCHBEAT_WEB_ADMIN_ENABLED", false),
 		WebTrustedProxyCIDRs:       splitCSV(os.Getenv("SQUELCHBEAT_WEB_TRUSTED_PROXY_CIDRS")),
 		WebSessionKeyFile:          strings.TrimSpace(os.Getenv("SQUELCHBEAT_WEB_SESSION_KEY_FILE")),
+		TalkgroupsFile:             strings.TrimSpace(os.Getenv("SQUELCHBEAT_TALKGROUPS_FILE")),
 	}
 
 	if c.WorkerConcurrency < 1 {

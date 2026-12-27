@@ -64,7 +64,7 @@
           </td>
           <td class="sb-mono">
             <a href="/talkgroups/{{$c.TalkgroupID}}"><strong>{{$c.TalkgroupLabel}}</strong></a>
-            <div class="sb-muted" style="font-size:0.75rem;">TG {{$c.TalkgroupNum}}{{if $c.Category}} · {{$c.Category}}{{end}}</div>
+            <div class="sb-muted" style="font-size:0.75rem;">TG {{$c.TalkgroupNum}}{{if $c.EffectiveGroup}} · {{$c.EffectiveGroup}}{{end}}</div>
           </td>
           <td class="sb-mono" style="white-space:nowrap;">
             {{if $c.IsDeadAir}}

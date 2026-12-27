@@ -87,7 +87,10 @@
         <tr>
           <td class="sb-mono"><a href="/radio/coverage?system={{.SystemSlug}}">{{.SystemName}}</a></td>
           <td class="sb-mono" style="white-space:nowrap;">{{fmtTimeShort .StartedAt}}</td>
-          <td class="sb-mono"><a href="/chat/tg/{{.TalkgroupID}}">{{.TalkgroupLabel}}</a></td>
+          <td class="sb-mono">
+            <a href="/chat/tg/{{.TalkgroupID}}">{{.TalkgroupLabel}}</a>
+            {{if .EffectiveGroup}}<div class="sb-muted" style="font-size:0.75rem;">{{.EffectiveGroup}}</div>{{end}}
+          </td>
           <td class="sb-mono">{{fmtDur .CroppedDurationMs}}</td>
           <td><p class="sb-transcript">{{if .Transcript}}{{.Transcript}}{{else}}<span class="sb-muted">{{.STTStatus}}</span>{{end}}</p></td>
           <td>

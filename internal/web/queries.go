@@ -94,6 +94,7 @@ type TalkgroupView struct {
 	ChannelKey          string
 	AlphaTag            string
 	Description         string
+	Group               string
 	Category            string
 	CryptoClass         string
 	ClearCallCount      int64
@@ -111,6 +112,13 @@ func (t TalkgroupView) DisplayTitle() string {
 		return t.ChannelKey
 	}
 	return fmt.Sprintf("TG %d", t.TalkgroupNum)
+}
+
+func (t TalkgroupView) EffectiveGroup() string {
+	if t.Group != "" {
+		return t.Group
+	}
+	return t.Category
 }
 
 type SpeakerView struct {
@@ -164,6 +172,7 @@ type CallView struct {
 	TalkgroupID       int64          `json:"talkgroup_id"`
 	TalkgroupNum      int            `json:"talkgroup_num"`
 	TalkgroupLabel    string         `json:"talkgroup_label"`
+	Group             string         `json:"group,omitempty"`
 	Category          string         `json:"category"`
 	CollectorID       string         `json:"collector_id"`
 	Protocol          string         `json:"protocol"`
@@ -189,6 +198,13 @@ type CallView struct {
 	Turns             []CallTurnView `json:"turns,omitempty"`
 }
 
+func (c CallView) EffectiveGroup() string {
+	if c.Group != "" {
+		return c.Group
+	}
+	return c.Category
+}
+
 type ActivityEventView struct {
 	ID                int64
 	SystemID          int64
@@ -197,6 +213,7 @@ type ActivityEventView struct {
 	TalkgroupID       int64
 	TalkgroupNum      int
 	TalkgroupLabel    string
+	Group             string
 	UnitID            *int64
 	SpeakerLabel      string
 	CallID            *string
@@ -724,6 +741,7 @@ func (s *Server) listRecordings(ctx context.Context, f RecordingsFilter) ([]Call
 			return nil, 0, err
 		}
 		cv.ID = cid.String()
+		s.enrichCall(&cv)
 		callIdx[cv.ID] = len(calls)
 		calls = append(calls, cv)
 		callIDs = append(callIDs, cid)
@@ -832,6 +850,7 @@ func (s *Server) listTalkgroups(ctx context.Context, systemSlug string, chatOnly
 		); err != nil {
 			return nil, err
 		}
+		s.enrichTalkgroup(&t)
 		out = append(out, t)
 	}
 	return out, nil
@@ -854,6 +873,7 @@ func (s *Server) getTalkgroup(ctx context.Context, tgID int64) (*TalkgroupView, 
 	if err != nil {
 		return nil, err
 	}
+	s.enrichTalkgroup(&t)
 	return &t, nil
 }
 
@@ -955,6 +975,7 @@ func (s *Server) getSpeaker(ctx context.Context, unitID int64) (*SpeakerView, []
 				&t.ID, &t.SystemID, &t.SystemSlug, &t.SystemName, &t.TalkgroupNum, &t.ChannelKey,
 				&t.AlphaTag, &t.Description, &t.Category, &t.CryptoClass, &t.RecentCount,
 			); err == nil {
+				s.enrichTalkgroup(&t)
 				tgs = append(tgs, t)
 			}
 		}
@@ -964,10 +985,12 @@ func (s *Server) getSpeaker(ctx context.Context, unitID int64) (*SpeakerView, []
 	turnRows, err := s.pool.Query(ctx, `
 		SELECT ct.id, ct.turn_started_at, ct.call_id, ct.talkgroup_id, ct.cropped_duration_ms,
 		       c.freq_hz, c.emergency, ct.stt_status, ct.stt_model, ct.transcript,
+		       s.slug, tg.talkgroup_num, tg.channel_key,
 		       COALESCE(NULLIF(tg.alpha_tag, ''), 'TG ' || tg.talkgroup_num::text)
 		FROM call_turns ct
 		JOIN calls c ON c.id = ct.call_id
 		JOIN talkgroups tg ON tg.id = ct.talkgroup_id
+		JOIN systems s ON s.id = tg.system_id
 		WHERE ct.unit_id = $1 AND NOT ct.is_dead_air AND c.audio_status = 'done'
 		ORDER BY ct.turn_started_at DESC, ct.id DESC
 		LIMIT 60
@@ -977,10 +1000,14 @@ func (s *Server) getSpeaker(ctx context.Context, unitID int64) (*SpeakerView, []
 		for turnRows.Next() {
 			var it ChatTimelineItem
 			var cid uuid.UUID
+			var tgSysSlug, tgChannelKey string
+			var tgNum int
 			if err := turnRows.Scan(
 				&it.ItemID, &it.OccurredAt, &cid, &it.TalkgroupID, &it.DurationMs,
-				&it.FreqHz, &it.Emergency, &it.STTStatus, &it.STTModel, &it.Transcript, &it.SpeakerLabel,
+				&it.FreqHz, &it.Emergency, &it.STTStatus, &it.STTModel, &it.Transcript,
+				&tgSysSlug, &tgNum, &tgChannelKey, &it.SpeakerLabel,
 			); err == nil {
+				it.SpeakerLabel = s.enrichTalkgroupLabel(tgSysSlug, tgNum, tgChannelKey, it.SpeakerLabel)
 				it.Kind = "turn"
 				it.CallID = cid.String()
 				it.AudioURL = fmt.Sprintf("/audio/turns/%d", it.ItemID)
@@ -1072,6 +1099,7 @@ func (s *Server) listActivity(ctx context.Context, systemSlug string, tgID, freq
 			ev.CallID = &cs
 		}
 		ev.DerivedStatus = deriveEventStatus(ev)
+		s.enrichActivity(&ev)
 		out = append(out, ev)
 	}
 	return out, nil

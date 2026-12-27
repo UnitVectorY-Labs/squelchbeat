@@ -252,6 +252,11 @@ if (navSearch) {
       link.hidden = !match;
       if (match) shown++;
     });
+    document.querySelectorAll(".sb-ch-subgroup").forEach((sub) => {
+      const visible = sub.querySelector(".sb-ch-link:not([hidden])");
+      sub.hidden = !visible;
+      if (visible && q !== "") sub.open = true;
+    });
     document.querySelectorAll(".sb-ch-group").forEach((grp) => {
       const visible = grp.querySelector(".sb-ch-link:not([hidden])");
       grp.hidden = !visible;
@@ -756,7 +761,7 @@ function enhanceTable(table) {
     toggle.setAttribute("aria-label", "Filter " + label);
     toggle.setAttribute("aria-expanded", "false");
     toggle.innerHTML = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M1 2h14L10 8v5l-4 1V8Z"/></svg>';
-    const choices = ["Status", "Category", "Encryption", "Collector", "System", "County"].includes(label);
+    const choices = ["Status", "Category", "Group", "Encryption", "Collector", "System", "County"].includes(label);
     const input = document.createElement(choices ? "select" : "input");
     if (choices) {
       input.add(new Option("All", ""));

@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +28,7 @@ var embeddedAssets embed.FS
 // Server serves the uvy-design web UI, SSE live feed, and HTTP Range audio playback.
 type Server struct {
 	licenses       []license
+	talkgroups     *TalkgroupCatalog
 	pool           *pgxpool.Pool
 	stores         *storage.Registry
 	cfg            *config.Config
@@ -58,6 +60,10 @@ func NewServer(pool *pgxpool.Pool, stores *storage.Registry, cfg *config.Config,
 	}
 
 	s.licenses, err = readLicenses(os.Getenv("SQUELCHBEAT_FCC_SITES"))
+	if err != nil {
+		return nil, err
+	}
+	s.talkgroups, err = LoadTalkgroupCatalog(cfg.TalkgroupsFile)
 	if err != nil {
 		return nil, err
 	}
@@ -499,6 +505,7 @@ func (s *Server) handleTalkgroups(w http.ResponseWriter, r *http.Request) {
 	sysSlug := strings.TrimSpace(r.URL.Query().Get("system"))
 	systems, _ := s.listSystems(ctx)
 	tgs, _ := s.listTalkgroups(ctx, sysSlug, false, "")
+	sortTalkgroupsByCatalog(tgs, s.talkgroups)
 
 	s.render(w, r, "talkgroups.html", pageBase{
 		Title:      "Talkgroups — Squelchbeat",
@@ -617,13 +624,19 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type chatSubgroup struct {
+	Name     string
+	Channels []TalkgroupView
+}
+
 type chatGroup struct {
 	SystemSlug string
 	SystemName string
 	Channels   []TalkgroupView
+	Subgroups  []chatSubgroup
 }
 
-func groupChannels(tgs []TalkgroupView) []chatGroup {
+func groupChannels(tgs []TalkgroupView, catalog *TalkgroupCatalog) []chatGroup {
 	var groups []chatGroup
 	idx := make(map[string]int)
 	for _, tg := range tgs {
@@ -638,6 +651,76 @@ func groupChannels(tgs []TalkgroupView) []chatGroup {
 		}
 		groups[i].Channels = append(groups[i].Channels, tg)
 	}
+
+	for gi := range groups {
+		g := &groups[gi]
+		hasNamedGroup := false
+		for _, ch := range g.Channels {
+			if ch.Group != "" {
+				hasNamedGroup = true
+				break
+			}
+		}
+		if !hasNamedGroup {
+			continue
+		}
+
+		var subs []chatSubgroup
+		subIdx := make(map[string]int)
+		for _, ch := range g.Channels {
+			name := ch.Group
+			if name == "" {
+				name = "Other"
+			}
+			si, ok := subIdx[name]
+			if !ok {
+				si = len(subs)
+				subIdx[name] = si
+				subs = append(subs, chatSubgroup{Name: name})
+			}
+			subs[si].Channels = append(subs[si].Channels, ch)
+		}
+
+		sort.SliceStable(subs, func(i, j int) bool {
+			ni, nj := subs[i].Name, subs[j].Name
+			if ni == "Other" && nj != "Other" {
+				return false
+			}
+			if nj == "Other" && ni != "Other" {
+				return true
+			}
+			ri, oki := catalog.GroupRank(g.SystemSlug, ni)
+			rj, okj := catalog.GroupRank(g.SystemSlug, nj)
+			if oki != okj {
+				return oki
+			}
+			if oki && okj && ri != rj {
+				return ri < rj
+			}
+			return ni < nj
+		})
+
+		for si := range subs {
+			if subs[si].Name == "Other" {
+				continue
+			}
+			sort.SliceStable(subs[si].Channels, func(i, j int) bool {
+				a, b := subs[si].Channels[i], subs[si].Channels[j]
+				ma, oka := catalog.Lookup(a.SystemSlug, a.TalkgroupNum, a.ChannelKey)
+				mb, okb := catalog.Lookup(b.SystemSlug, b.TalkgroupNum, b.ChannelKey)
+				if oka != okb {
+					return oka
+				}
+				if oka && okb && ma.Order != mb.Order {
+					return ma.Order < mb.Order
+				}
+				return a.TalkgroupNum < b.TalkgroupNum
+			})
+		}
+
+		g.Subgroups = subs
+	}
+
 	return groups
 }
 
@@ -684,7 +767,7 @@ func (s *Server) renderChatPage(w http.ResponseWriter, r *http.Request, tgID int
 			tgs, _ = s.listTalkgroups(ctx, sysSlug, true, "")
 		}
 	}
-	groups := groupChannels(tgs)
+	groups := groupChannels(tgs, s.talkgroups)
 
 	var activeTG *TalkgroupView
 	var items []ChatTimelineItem

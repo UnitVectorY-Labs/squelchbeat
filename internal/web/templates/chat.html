@@ -36,15 +36,38 @@
           <span class="sb-ch-group-name">{{$g.SystemName}}</span>
           <span class="sb-ch-live"><span class="sb-ch-live-dot" aria-hidden="true"></span>{{len $g.Channels}}</span>
         </div>
+        {{if $g.Subgroups}}
+        {{range $sg := $g.Subgroups}}
+        <details class="sb-ch-subgroup" open>
+          <summary class="sb-ch-subgroup-label">
+            <span class="sb-ch-subgroup-name">{{$sg.Name}}</span>
+            <span class="sb-ch-subgroup-count">{{len $sg.Channels}}</span>
+          </summary>
+          {{range $ch := $sg.Channels}}
+          <a class="sb-ch-link"
+             href="/chat/tg/{{$ch.ID}}?window={{$win}}"
+             title="{{$ch.DisplayTitle}} (TG {{$ch.TalkgroupNum}}){{if $ch.Description}} — {{$ch.Description}}{{end}}"
+             data-search="{{$ch.DisplayTitle}} {{$ch.TalkgroupNum}} {{$ch.EffectiveGroup}} {{$ch.Category}} {{$ch.Description}} {{$g.SystemName}}"
+             {{if and $activeTG (eq $activeTG.ID $ch.ID)}}aria-current="page"{{end}}>
+            <span class="sb-ch-hash" aria-hidden="true">{{if eq $ch.CryptoClass "mixed"}}~{{else}}#{{end}}</span>
+            <span class="sb-ch-name">{{$ch.DisplayTitle}}</span>
+            <span class="sb-ch-count">{{$ch.RecentCount}}</span>
+          </a>
+          {{end}}
+        </details>
+        {{end}}
+        {{else}}
         {{range $ch := $g.Channels}}
         <a class="sb-ch-link"
            href="/chat/tg/{{$ch.ID}}?window={{$win}}"
-           data-search="{{$ch.DisplayTitle}} {{$ch.TalkgroupNum}} {{$ch.Category}} {{$g.SystemName}}"
+           title="{{$ch.DisplayTitle}} (TG {{$ch.TalkgroupNum}}){{if $ch.Description}} — {{$ch.Description}}{{end}}"
+           data-search="{{$ch.DisplayTitle}} {{$ch.TalkgroupNum}} {{$ch.EffectiveGroup}} {{$ch.Category}} {{$ch.Description}} {{$g.SystemName}}"
            {{if and $activeTG (eq $activeTG.ID $ch.ID)}}aria-current="page"{{end}}>
           <span class="sb-ch-hash" aria-hidden="true">{{if eq $ch.CryptoClass "mixed"}}~{{else}}#{{end}}</span>
           <span class="sb-ch-name">{{$ch.DisplayTitle}}</span>
           <span class="sb-ch-count">{{$ch.RecentCount}}</span>
         </a>
+        {{end}}
         {{end}}
       </div>
       {{end}}
@@ -105,7 +128,7 @@
         </h1>
         <div class="sb-muted" style="font-size:0.8125rem;margin-top:0.15rem;">
           <span class="sb-mono">{{$activeTG.SystemName}}</span>
-          {{if $activeTG.Category}} · <span class="sb-mono">{{$activeTG.Category}}</span>{{end}}
+          {{if $activeTG.EffectiveGroup}} · <span class="sb-mono">{{$activeTG.EffectiveGroup}}</span>{{end}}
           {{if $activeTG.Description}} · {{$activeTG.Description}}{{end}}
         </div>
       </div>
@@ -248,11 +271,26 @@
               <h2>{{$g.SystemName}}</h2>
               <span class="uvy-count">{{len $g.Channels}} active</span>
             </div>
+            {{if $g.Subgroups}}
+            <div class="sb-welcome-groups">
+              {{range $sg := $g.Subgroups}}
+              <div>
+                <h3 class="sb-welcome-subgroup">{{$sg.Name}}</h3>
+                <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
+                  {{range $ch := $sg.Channels}}
+                  <a class="sb-pill" href="/chat/tg/{{$ch.ID}}?window={{$win}}"># {{$ch.DisplayTitle}} ({{$ch.RecentCount}})</a>
+                  {{end}}
+                </div>
+              </div>
+              {{end}}
+            </div>
+            {{else}}
             <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
               {{range $ch := $g.Channels}}
               <a class="sb-pill" href="/chat/tg/{{$ch.ID}}?window={{$win}}"># {{$ch.DisplayTitle}} ({{$ch.RecentCount}})</a>
               {{end}}
             </div>
+            {{end}}
           </section>
           {{end}}
         </div>

@@ -47,7 +47,10 @@
         <tr>
           <td class="sb-mono"><a href="/radio/coverage?system={{.SystemSlug}}">{{.SystemName}}</a></td>
           <td class="sb-mono" style="white-space:nowrap;">{{fmtUTC .OccurredAt}}</td>
-          <td class="sb-mono"><a href="/talkgroups/{{.TalkgroupID}}">{{.TalkgroupLabel}}</a></td>
+          <td class="sb-mono">
+            <a href="/talkgroups/{{.TalkgroupID}}">{{.TalkgroupLabel}}</a>
+            <div class="sb-muted" style="font-size:0.75rem;">TG {{.TalkgroupNum}}{{if .Group}} · {{.Group}}{{end}}</div>
+          </td>
           <td class="sb-mono"><a href="/radio/coverage?system={{.SystemSlug}}">{{fmtMHz .FreqHz}}</a></td>
           <td class="sb-mono">{{if .UnitID}}<a href="/speakers/{{.UnitID}}">{{.SpeakerLabel}}</a>{{else if .SpeakerLabel}}{{.SpeakerLabel}}{{else}}—{{end}}</td>
           <td>

@@ -21,7 +21,7 @@
         <tr>
           <th>System</th>
           <th>Talkgroup</th>
-          <th>Category</th>
+          <th>Group</th>
           <th>Encryption</th>
           <th>Clear calls</th>
           <th>Encrypted events</th>
@@ -37,7 +37,7 @@
             <a href="/talkgroups/{{.ID}}" class="sb-mono"><strong>{{.DisplayTitle}}</strong></a>
             <div class="sb-mono sb-muted" style="font-size:0.75rem;">TG {{.TalkgroupNum}}{{if .Description}} · {{.Description}}{{end}}</div>
           </td>
-          <td class="sb-mono">{{if .Category}}{{.Category}}{{else}}—{{end}}</td>
+          <td class="sb-mono">{{if .EffectiveGroup}}{{.EffectiveGroup}}{{else}}—{{end}}</td>
           <td><span class="sb-pill {{statusClass .CryptoClass}}">{{.CryptoClass}}</span></td>
           <td class="sb-mono">{{.ClearCallCount}}</td>
           <td class="sb-mono">{{.EncryptedEventCount}}</td>
