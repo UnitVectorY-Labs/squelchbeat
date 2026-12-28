@@ -30,16 +30,13 @@
 
       <nav aria-label="Main navigation">
         <a href="/chat"{{if eq .NavSection "chat"}} aria-current="page"{{end}}>Chat</a>
-        <a href="/"{{if not .IsChatLayout}} aria-current="page"{{end}}>Monitor</a>
+        <a href="/"{{if and (not .IsChatLayout) (ne .NavSection "settings")}} aria-current="page"{{end}}>Monitor</a>
       </nav>
 
       <div class="sb-header-actions">
-        <label class="sr-only" for="time-format">Time display format</label>
-        <select id="time-format" class="sb-time-select" aria-label="Time display format" title="Time display format" hidden>
-          <option value="local-12">Local 12h</option>
-          <option value="local-24">Local 24h</option>
-          <option value="utc">UTC</option>
-        </select>
+        <a href="/settings" class="icon-button" aria-label="Settings" title="Settings"{{if eq .NavSection "settings"}} aria-current="page"{{end}}>
+          <svg class="icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/></svg>
+        </a>
         <button id="theme" class="icon-button" type="button" aria-label="Switch color theme" hidden>
           <svg class="icon" aria-hidden="true" data-icon="moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008"/></svg>
           <svg class="icon" aria-hidden="true" data-icon="sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden><path d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7"/></svg>
@@ -53,6 +50,10 @@
     {{template "content" .}}
   </main>
   <button id="menu-backdrop" class="menu-backdrop" type="button" aria-label="Close navigation" tabindex="-1" hidden></button>
+  {{else if .IsStandaloneLayout}}
+  <main id="main" class="page">
+    {{template "content" .}}
+  </main>
   {{else}}
   <div class="page page--wide layout">
     <aside id="sidebar" class="sidebar" aria-label="Monitor">
@@ -77,16 +78,6 @@
           {{if eq .SubTab "talkgroups"}}<a href="/talkgroups?system={{.SystemSlug}}">Talkgroups</a>{{else if eq .SubTab "speakers"}}<a href="/speakers?system={{.SystemSlug}}">Speakers</a>{{else}}{{.Section}}{{end}}
           {{if .Detail}} / {{.Detail}}{{end}}
         </nav>
-        {{if not .Detail}}
-        <form method="get">
-          {{range $k,$v := .Scope}}<input type="hidden" name="{{$k}}" value="{{$v}}">{{end}}
-          <label>System <select id="sys-filter" name="system" onchange="this.form.submit()">
-            <option value="">All systems</option>
-            {{range .Systems}}<option value="{{.Slug}}"{{if eq $.SystemSlug .Slug}} selected{{end}}>{{.DisplayName}}</option>{{end}}
-          </select></label>
-          <noscript><button>Apply</button></noscript>
-        </form>
-        {{end}}
       </div>
       {{template "content" .}}
     </main>

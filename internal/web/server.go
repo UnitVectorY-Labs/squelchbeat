@@ -193,6 +193,7 @@ func (s *Server) compileTemplates() error {
 		"speaker_detail.html",
 		"activity.html",
 		"chat.html",
+		"settings.html",
 	}
 
 	for _, name := range pageNames {
@@ -273,6 +274,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /chat/tg/{id}", s.handleChatTalkgroup)
 	mux.HandleFunc("GET /chat/speaker/{id}", s.handleChatSpeaker)
 
+	// User settings page
+	mux.HandleFunc("GET /settings", s.handleSettings)
+
 	return mux
 }
 
@@ -312,19 +316,20 @@ func (s *Server) Run(ctx context.Context) error {
 }
 
 type pageBase struct {
-	Detail, Section string
-	Scope           map[string]string
-	Title           string
-	NavSection      string // "chat", "monitor", "recordings", "directory", "activity"
-	SubTab          string
-	IsChatLayout    bool
-	SystemSlug      string
-	Systems         []SystemSummary
-	AdminEnabled    bool
-	CSRFToken       string
-	Version         string
-	SSEQuery        string
-	Data            any
+	Detail, Section    string
+	Scope              map[string]string
+	Title              string
+	NavSection         string // "chat", "monitor", "recordings", "directory", "activity", "settings"
+	SubTab             string
+	IsChatLayout       bool
+	IsStandaloneLayout bool
+	SystemSlug         string
+	Systems            []SystemSummary
+	AdminEnabled       bool
+	CSRFToken          string
+	Version            string
+	SSEQuery           string
+	Data               any
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, tmplName string, base pageBase) {
@@ -730,6 +735,77 @@ func groupChannels(tgs []TalkgroupView, catalog *TalkgroupCatalog) []chatGroup {
 	return groups
 }
 
+const (
+	timeFormatCookieName    = "sb-time-format"
+	hideEncryptedCookieName = "sb-hide-encrypted"
+)
+
+func readTimeFormatCookie(r *http.Request) string {
+	if r == nil {
+		return "local-12"
+	}
+	c, err := r.Cookie(timeFormatCookieName)
+	if err != nil {
+		return "local-12"
+	}
+	switch c.Value {
+	case "local-12", "local-24", "utc":
+		return c.Value
+	default:
+		return "local-12"
+	}
+}
+
+func readHideEncryptedCookie(r *http.Request) bool {
+	if r == nil {
+		return true
+	}
+	c, err := r.Cookie(hideEncryptedCookieName)
+	if err != nil {
+		return true
+	}
+	v := strings.TrimSpace(strings.ToLower(c.Value))
+	return v != "0" && v != "false"
+}
+
+func isEncryptedChannel(tg TalkgroupView) bool {
+	if strings.EqualFold(tg.CryptoClass, "encrypted") {
+		return true
+	}
+	if tg.EncryptedEventCount > tg.ClearCallCount {
+		return true
+	}
+	title := strings.ToLower(tg.DisplayTitle())
+	return strings.Contains(title, "(enc)") || strings.Contains(title, "(enc?)")
+}
+
+func filterNonEncryptedChannels(tgs []TalkgroupView) []TalkgroupView {
+	if len(tgs) == 0 {
+		return tgs
+	}
+	out := make([]TalkgroupView, 0, len(tgs))
+	for _, tg := range tgs {
+		if !isEncryptedChannel(tg) {
+			out = append(out, tg)
+		}
+	}
+	return out
+}
+
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	w.Header().Add("Vary", "Cookie")
+	s.render(w, r, "settings.html", pageBase{
+		Title:              "Settings — Squelchbeat",
+		NavSection:         "settings",
+		IsStandaloneLayout: true,
+		Data: map[string]any{
+			"TimeFormat":    readTimeFormatCookie(r),
+			"HideEncrypted": readHideEncryptedCookie(r),
+			"Now":           time.Now().UTC(),
+		},
+	})
+}
+
 func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	s.renderChatPage(w, r, 0, 0)
 }
@@ -764,13 +840,22 @@ func (s *Server) renderChatPage(w http.ResponseWriter, r *http.Request, tgID int
 		queryWin = ""
 	}
 
+	w.Header().Add("Vary", "Cookie")
+	hideEncrypted := readHideEncryptedCookie(r)
+
 	var tgs []TalkgroupView
 	if r.Header.Get("X-Chat-Feed") != "1" || (tgID == 0 && speakerID == 0) {
 		var err error
 		tgs, err = s.listTalkgroups(ctx, sysSlug, true, queryWin)
+		if err == nil && hideEncrypted {
+			tgs = filterNonEncryptedChannels(tgs)
+		}
 		if err == nil && len(tgs) == 0 && queryWin != "" {
 			// Fall back to all-time active chat channels so sidebar isn't empty on fresh deployments.
 			tgs, _ = s.listTalkgroups(ctx, sysSlug, true, "")
+			if hideEncrypted {
+				tgs = filterNonEncryptedChannels(tgs)
+			}
 		}
 	}
 	groups := groupChannels(tgs, s.talkgroups)
@@ -876,6 +961,10 @@ func (s *Server) handleUIChatChannelsJSON(w http.ResponseWriter, r *http.Request
 		http.Error(w, "query failed", http.StatusInternalServerError)
 		return
 	}
+	if readHideEncryptedCookie(r) {
+		tgs = filterNonEncryptedChannels(tgs)
+	}
+	w.Header().Add("Vary", "Cookie")
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"channels": tgs})
 }

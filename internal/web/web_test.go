@@ -3,6 +3,8 @@ package web
 import (
 	"bytes"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -100,10 +102,8 @@ func TestTemplatesEmitSemanticTimestampsAndTimeSelector(t *testing.T) {
 				}},
 			},
 			want: []string{
-				`id="time-format"`,
-				`value="local-12"`,
-				`value="local-24"`,
-				`value="utc"`,
+				`href="/settings"`,
+				`aria-label="Settings"`,
 				`data-sort="` + iso + `"`,
 				`<time datetime="` + iso + `" data-time-format="time">16:05:09</time>`,
 				`data-play-time="` + iso + `"`,
@@ -164,5 +164,129 @@ func TestTemplatesEmitSemanticTimestampsAndTimeSelector(t *testing.T) {
 				t.Errorf("%s: missing %q", tc.tmpl, want)
 			}
 		}
+		if strings.Contains(body, `id="sys-filter"`) {
+			t.Errorf("%s: unexpected redundant sys-filter dropdown", tc.tmpl)
+		}
+	}
+}
+
+func TestSettingsPageRenderingAndCookies(t *testing.T) {
+	srv, err := NewServer(nil, nil, &config.Config{}, "test", slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := srv.Routes()
+
+	// Default cookies (absent): local-12 selected, hide-encrypted checked, gear active.
+	req := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /settings status = %d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`href="/settings" class="icon-button" aria-label="Settings" title="Settings" aria-current="page"`,
+		`id="time-format"`,
+		`<option value="local-12" selected>Local 12h</option>`,
+		`<option value="local-24">Local 24h</option>`,
+		`<option value="utc">UTC</option>`,
+		`id="settings-time-preview"`,
+		`id="hide-encrypted" name="hide_encrypted" type="checkbox" checked`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET /settings (default): missing %q", want)
+		}
+	}
+	if strings.Contains(body, `id="sys-filter"`) {
+		t.Error("GET /settings should not contain sys-filter")
+	}
+
+	// Explicit cookies: utc selected, hide-encrypted unchecked.
+	req2 := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	req2.AddCookie(&http.Cookie{Name: timeFormatCookieName, Value: "utc"})
+	req2.AddCookie(&http.Cookie{Name: hideEncryptedCookieName, Value: "0"})
+	rec2 := httptest.NewRecorder()
+	handler.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("GET /settings (cookies) status = %d, want 200", rec2.Code)
+	}
+	body2 := rec2.Body.String()
+	if !strings.Contains(body2, `<option value="utc" selected>UTC</option>`) {
+		t.Error("GET /settings (cookies): expected utc selected")
+	}
+	if strings.Contains(body2, `id="hide-encrypted" name="hide_encrypted" type="checkbox" checked`) {
+		t.Error("GET /settings (cookies): expected hide-encrypted unchecked when cookie=0")
+	}
+}
+
+func TestEncryptedChannelFiltering(t *testing.T) {
+	tgs := []TalkgroupView{
+		{ID: 1, AlphaTag: "Louisville Fire Dispatch 1", CryptoClass: "clear", ClearCallCount: 500, EncryptedEventCount: 0},
+		{ID: 2, AlphaTag: "Suburban Fire Dispatch 5", CryptoClass: "mixed", ClearCallCount: 3143, EncryptedEventCount: 5},
+		{ID: 3, AlphaTag: "LMPD 1 (Enc)", CryptoClass: "encrypted", ClearCallCount: 0, EncryptedEventCount: 6980},
+		{ID: 4, AlphaTag: "Law TG 100 (Enc)", CryptoClass: "mixed", ClearCallCount: 11, EncryptedEventCount: 2924},
+		{ID: 5, AlphaTag: "Oldham PD 2 (Enc?)", CryptoClass: "mixed", ClearCallCount: 2, EncryptedEventCount: 115},
+		{ID: 6, AlphaTag: "TG 98", CryptoClass: "mixed", ClearCallCount: 5, EncryptedEventCount: 244},
+		{ID: 7, AlphaTag: "Tagged Only (Enc)", CryptoClass: "clear", ClearCallCount: 10, EncryptedEventCount: 0},
+	}
+
+	filtered := filterNonEncryptedChannels(tgs)
+	if len(filtered) != 2 {
+		t.Fatalf("expected 2 non-encrypted channels, got %d: %+v", len(filtered), filtered)
+	}
+	if filtered[0].ID != 1 || filtered[1].ID != 2 {
+		t.Fatalf("unexpected remaining IDs: %d, %d", filtered[0].ID, filtered[1].ID)
+	}
+
+	// Cookie helper checks
+	reqDefault := httptest.NewRequest(http.MethodGet, "/chat", nil)
+	if !readHideEncryptedCookie(reqDefault) {
+		t.Error("expected default hide-encrypted to be true")
+	}
+	reqOff := httptest.NewRequest(http.MethodGet, "/chat", nil)
+	reqOff.AddCookie(&http.Cookie{Name: hideEncryptedCookieName, Value: "0"})
+	if readHideEncryptedCookie(reqOff) {
+		t.Error("expected hide-encrypted=0 cookie to return false")
+	}
+	reqOn := httptest.NewRequest(http.MethodGet, "/chat", nil)
+	reqOn.AddCookie(&http.Cookie{Name: hideEncryptedCookieName, Value: "1"})
+	if !readHideEncryptedCookie(reqOn) {
+		t.Error("expected hide-encrypted=1 cookie to return true")
+	}
+}
+
+func TestCoverageTemplateUsesSemanticColors(t *testing.T) {
+	srv, err := NewServer(nil, nil, &config.Config{}, "test", slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err = srv.pages["coverage.html"].ExecuteTemplate(&out, "layout.html", pageBase{
+		Title:      "Coverage — Squelchbeat",
+		NavSection: "monitor",
+		SubTab:     "coverage",
+		Data: map[string]any{
+			"Window":  "24h",
+			"Freqs":   []CoverageFreqRow{},
+			"Buckets": []CoverageBucket{},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := out.String()
+	for _, want := range []string{
+		`--key:var(--uvy-ok)">Recorded`,
+		`--key:var(--uvy-danger)">Encrypted`,
+		`--key:var(--uvy-warn)">Out of band`,
+		`--key:var(--uvy-info)">In band, unrecorded`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("coverage.html: missing %q", want)
+		}
+	}
+	if strings.Contains(body, `id="sys-filter"`) {
+		t.Error("coverage.html: unexpected redundant sys-filter dropdown")
 	}
 }

@@ -1,0 +1,49 @@
+{{define "content"}}
+{{$timeFmt := .Data.TimeFormat}}
+{{$hideEnc := .Data.HideEncrypted}}
+{{$now := .Data.Now}}
+
+<div class="sb-settings-page">
+  <div class="uvy-page-header">
+    <h1>Settings</h1>
+    <p class="uvy-lead">Browser preferences stored locally in cookies. Changes apply immediately.</p>
+  </div>
+
+  <section class="uvy-panel">
+    <div class="uvy-panel__header">
+      <h2>Display</h2>
+    </div>
+    <div class="uvy-field">
+      <label for="time-format">Time display format</label>
+      <select id="time-format" name="time_format" class="uvy-input--mono">
+        <option value="local-12"{{if eq $timeFmt "local-12"}} selected{{end}}>Local 12h</option>
+        <option value="local-24"{{if eq $timeFmt "local-24"}} selected{{end}}>Local 24h</option>
+        <option value="utc"{{if eq $timeFmt "utc"}} selected{{end}}>UTC</option>
+      </select>
+      <p class="uvy-hint">Controls how timestamps appear across Chat, Monitor tables, and charts.</p>
+    </div>
+    <div class="sb-settings-preview">
+      <span class="uvy-label">Current time preview</span>
+      <time id="settings-time-preview" datetime="{{fmtISO $now}}" data-time-format="datetime">{{fmtUTC $now}}</time>
+    </div>
+  </section>
+
+  <section class="uvy-panel">
+    <div class="uvy-panel__header">
+      <h2>Chat</h2>
+    </div>
+    <div class="uvy-field">
+      <label class="uvy-check" for="hide-encrypted">
+        <input id="hide-encrypted" name="hide_encrypted" type="checkbox"{{if $hideEnc}} checked{{end}}>
+        <span>Hide encrypted channels in Chat</span>
+      </label>
+      <p class="uvy-hint">
+        Filters encrypted and encrypted-dominant talkgroups from the Chat sidebar and welcome channel list.
+        Monitor views (Talkgroups, Recordings, Activity) always show all channels.
+      </p>
+    </div>
+  </section>
+
+  <p id="settings-status" class="uvy-hint sb-settings-status" role="status" aria-live="polite"></p>
+</div>
+{{end}}

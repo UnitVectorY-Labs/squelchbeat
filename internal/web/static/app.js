@@ -3,16 +3,32 @@
 
 const MAX_CACHED_ITEMS = 1000;
 const TIME_FORMAT_COOKIE = "sb-time-format";
+const HIDE_ENCRYPTED_COOKIE = "sb-hide-encrypted";
 const VALID_TIME_FORMATS = new Set(["local-12", "local-24", "utc"]);
 
-function readTimeFormatCookie() {
+function readCookieValue(name) {
   try {
-    const m = document.cookie.match(/(?:^|; )sb-time-format=([^;]*)/);
-    const val = m ? decodeURIComponent(m[1]) : null;
-    return val && VALID_TIME_FORMATS.has(val) ? val : null;
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const m = document.cookie.match(new RegExp(`(?:^|; )${escaped}=([^;]*)`));
+    return m ? decodeURIComponent(m[1]) : null;
   } catch (_) {
     return null;
   }
+}
+
+function writeCookieValue(name, value) {
+  try {
+    document.cookie =
+      name +
+      "=" +
+      encodeURIComponent(value) +
+      "; path=/; max-age=31536000; SameSite=Lax";
+  } catch (_) {}
+}
+
+function readTimeFormatCookie() {
+  const val = readCookieValue(TIME_FORMAT_COOKIE);
+  return val && VALID_TIME_FORMATS.has(val) ? val : null;
 }
 
 function readTimeFormat() {
@@ -27,15 +43,33 @@ function readTimeFormat() {
 
 function writeTimeFormat(value) {
   if (!VALID_TIME_FORMATS.has(value)) return;
-  try {
-    document.cookie =
-      TIME_FORMAT_COOKIE +
-      "=" +
-      encodeURIComponent(value) +
-      "; path=/; max-age=31536000; SameSite=Lax";
-  } catch (_) {}
+  writeCookieValue(TIME_FORMAT_COOKIE, value);
   try {
     localStorage.setItem(TIME_FORMAT_COOKIE, value);
+  } catch (_) {}
+}
+
+function readHideEncrypted() {
+  const fromCookie = readCookieValue(HIDE_ENCRYPTED_COOKIE);
+  if (fromCookie !== null) {
+    const v = fromCookie.trim().toLowerCase();
+    return v !== "0" && v !== "false";
+  }
+  try {
+    const val = localStorage.getItem(HIDE_ENCRYPTED_COOKIE);
+    if (val !== null) {
+      const v = val.trim().toLowerCase();
+      return v !== "0" && v !== "false";
+    }
+  } catch (_) {}
+  return true;
+}
+
+function writeHideEncrypted(enabled) {
+  const value = enabled ? "1" : "0";
+  writeCookieValue(HIDE_ENCRYPTED_COOKIE, value);
+  try {
+    localStorage.setItem(HIDE_ENCRYPTED_COOKIE, value);
   } catch (_) {}
 }
 
@@ -183,6 +217,12 @@ function applyTimeFormat(next, persist = true) {
 }
 
 function initTimeFormatControl() {
+  window.addEventListener("storage", (event) => {
+    if (event.key === TIME_FORMAT_COOKIE && event.newValue && VALID_TIME_FORMATS.has(event.newValue)) {
+      applyTimeFormat(event.newValue, false);
+    }
+  });
+
   const select = document.getElementById("time-format");
   if (!select) return;
   select.value = currentTimeFormat;
@@ -190,11 +230,63 @@ function initTimeFormatControl() {
   select.addEventListener("change", () => {
     applyTimeFormat(select.value, true);
   });
-  window.addEventListener("storage", (event) => {
-    if (event.key === TIME_FORMAT_COOKIE && event.newValue && VALID_TIME_FORMATS.has(event.newValue)) {
-      applyTimeFormat(event.newValue, false);
-    }
-  });
+}
+
+function initSettingsPage() {
+  const statusEl = document.getElementById("settings-status");
+  const previewEl = document.getElementById("settings-time-preview");
+  const select = document.getElementById("time-format");
+  const hideEnc = document.getElementById("hide-encrypted");
+  if (!previewEl && !hideEnc) return;
+
+  let statusTimer = null;
+  function flashSaved(msg = "Preferences saved.") {
+    if (!statusEl) return;
+    statusEl.textContent = msg;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => {
+      statusEl.textContent = "";
+    }, 2500);
+  }
+
+  function updatePreview() {
+    if (!previewEl) return;
+    const nowISO = new Date().toISOString();
+    previewEl.setAttribute("datetime", nowISO);
+    previewEl.textContent = formatTimestamp(nowISO, "datetime");
+    previewEl.title = formatTimestampTitle(nowISO);
+  }
+
+  if (previewEl) {
+    updatePreview();
+    setInterval(updatePreview, 1000);
+    window.addEventListener("sb:timeformat", updatePreview);
+  }
+
+  if (select) {
+    select.addEventListener("change", () => {
+      updatePreview();
+      flashSaved("Time format saved.");
+    });
+  }
+
+  if (hideEnc) {
+    hideEnc.checked = readHideEncrypted();
+    hideEnc.addEventListener("change", () => {
+      writeHideEncrypted(hideEnc.checked);
+      flashSaved(
+        hideEnc.checked
+          ? "Encrypted channels will be hidden in Chat."
+          : "Encrypted channels will be shown in Chat.",
+      );
+    });
+    window.addEventListener("storage", (event) => {
+      if (event.key === HIDE_ENCRYPTED_COOKIE && event.newValue !== null) {
+        const v = event.newValue.trim().toLowerCase();
+        hideEnc.checked = v !== "0" && v !== "false";
+      }
+    });
+  }
 }
 
 const playerDock = document.getElementById("player-dock");
@@ -838,10 +930,10 @@ function initCoverageChart() {
     const bg = resolveToken("--uvy-surface", "#ffffff");
     const border = resolveToken("--uvy-border", "#d0d7de");
     const muted = resolveToken("--uvy-text-muted", "#57606a");
-    const cRec = resolveToken("--uvy-chart-1", "#16a34a");
-    const cEnc = resolveToken("--uvy-chart-2", "#dc2626");
-    const cOob = resolveToken("--uvy-chart-3", "#f25c05");
-    const cOther = resolveToken("--uvy-chart-4", "#64748b");
+    const cRec = resolveToken("--uvy-ok", "#166534");
+    const cEnc = resolveToken("--uvy-danger", "#b91c1c");
+    const cOob = resolveToken("--uvy-warn", "#854d0e");
+    const cOther = resolveToken("--uvy-info", "#1d4ed8");
 
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
@@ -925,6 +1017,7 @@ function initCoverageChart() {
 
 // Bootstrap on load
 initTimeFormatControl();
+initSettingsPage();
 hydrateTimes(document);
 hydrateIdenticons(document);
 initCoverageChart();
