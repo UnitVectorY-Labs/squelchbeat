@@ -161,7 +161,6 @@ func (w *Worker) handleAudioCrop(ctx context.Context, job *Job) error {
 
 	outcomes := make([]turnOutcome, 0, len(turns))
 	anyPlayableTurn := false
-	var latestPlayableTurnAt *time.Time
 
 	for _, ts := range turns {
 		fullCoverageSingle := len(turns) == 1 && ts.startMs == 0 && ts.endMs >= wavInfo.DurationMs-20
@@ -169,8 +168,6 @@ func (w *Worker) handleAudioCrop(ctx context.Context, job *Job) error {
 			o := turnOutcome{spec: ts, crop: callCrop, shareCall: !callCrop.IsDeadAir}
 			if !callCrop.IsDeadAir {
 				anyPlayableTurn = true
-				t := ts.turnStart
-				latestPlayableTurnAt = &t
 			}
 			outcomes = append(outcomes, o)
 			continue
@@ -180,10 +177,6 @@ func (w *Worker) handleAudioCrop(ctx context.Context, job *Job) error {
 		o := turnOutcome{spec: ts, crop: tCrop}
 		if !tCrop.IsDeadAir && len(tSamples) > 0 {
 			anyPlayableTurn = true
-			if latestPlayableTurnAt == nil || ts.turnStart.After(*latestPlayableTurnAt) {
-				t := ts.turnStart
-				latestPlayableTurnAt = &t
-			}
 			wavOut := audio.EncodePCM16WAV(wavData.SampleRate, tSamples)
 			tid := ts.id
 			b, err := uploadBlob("turn", &tid, wavOut)
@@ -322,14 +315,6 @@ func (w *Worker) handleAudioCrop(ctx context.Context, job *Job) error {
 		`, callID, fmt.Sprintf("%d days", w.cfg.RawRetentionDays))
 	}
 
-	if latestPlayableTurnAt != nil {
-		_, _ = tx.Exec(ctx, `
-			UPDATE talkgroups
-			SET last_chat_at = GREATEST(COALESCE(last_chat_at, $2), $2), updated_at = now()
-			WHERE id = $1
-		`, talkgroupID, *latestPlayableTurnAt)
-	}
-
 	// Enqueue reverse CallUpdate to originating collector.
 	if err := enqueueCollectorUpdateTx(ctx, tx, collectorID, transmissionID, callID, &collectorv1.CallResult{
 		TransmissionId:  transmissionID.String(),
@@ -373,13 +358,14 @@ func (w *Worker) handleSTTTranscribe(ctx context.Context, job *Job) error {
 	var transmissionID uuid.UUID
 	var callGen, turnGen int64
 	var turnIdx int
+	var turnStartedAt time.Time
 	var tgPrompt, sysPrompt *string
 	var blobBackend, blobKey string
 
 	// Resolve turn audio blob (either dedicated 'turn' blob or shared parent 'cropped' blob).
 	err := w.pool.QueryRow(ctx, `
 		SELECT c.system_id, c.talkgroup_id, c.collector_id, c.transmission_id, c.audio_status, c.processing_generation,
-		       t.turn_idx, t.processing_generation, tg.stt_prompt, s.stt_prompt,
+		       t.turn_idx, t.turn_started_at, t.processing_generation, tg.stt_prompt, s.stt_prompt,
 		       COALESCE(tb.storage_backend, cb.storage_backend),
 		       COALESCE(tb.object_key, cb.object_key)
 		FROM call_turns t
@@ -391,7 +377,7 @@ func (w *Worker) handleSTTTranscribe(ctx context.Context, job *Job) error {
 		WHERE t.id = $1 AND t.call_id = $2
 	`, turnID, callID).Scan(
 		&systemID, &talkgroupID, &collectorID, &transmissionID, &callAudioStatus, &callGen,
-		&turnIdx, &turnGen, &tgPrompt, &sysPrompt, &blobBackend, &blobKey,
+		&turnIdx, &turnStartedAt, &turnGen, &tgPrompt, &sysPrompt, &blobBackend, &blobKey,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return &permanentJobError{msg: "turn or playable audio not found"}
@@ -472,6 +458,16 @@ func (w *Worker) handleSTTTranscribe(ctx context.Context, job *Job) error {
 
 	if err := rollupCallSTTTx(ctx, tx, callID); err != nil {
 		return err
+	}
+
+	if strings.TrimSpace(res.Text) != "" {
+		if _, err := tx.Exec(ctx, `
+			UPDATE talkgroups
+			SET last_chat_at = GREATEST(COALESCE(last_chat_at, $2), $2), updated_at = now()
+			WHERE id = $1
+		`, talkgroupID, turnStartedAt); err != nil {
+			return err
+		}
 	}
 
 	var rolledSTTStatus string

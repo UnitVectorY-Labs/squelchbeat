@@ -785,6 +785,16 @@ func (s *Server) listRecordings(ctx context.Context, f RecordingsFilter) ([]Call
 	return calls, total, nil
 }
 
+// meaningfulTranscriptSQL matches call_turns with actual transcribed content,
+// excluding empty/punctuation-only transcripts and non-Latin script ASR noise
+// hallucinations (CJK, Kana, Hangul, Thai, Cyrillic, Arabic, Devanagari).
+func meaningfulTranscriptSQL(alias string) string {
+	return fmt.Sprintf(
+		`btrim(%s.transcript) <> '' AND %s.transcript ~ '[A-Za-z0-9]' AND %s.transcript !~ E'[\\u0400-\\u04FF\\u0600-\\u06FF\\u0900-\\u097F\\u0E00-\\u0E7F\\u3040-\\u30FF\\u3400-\\u9FFF\\uAC00-\\uD7AF\\uF900-\\uFAFF]'`,
+		alias, alias, alias,
+	)
+}
+
 func (s *Server) listTalkgroups(ctx context.Context, systemSlug string, chatOnly bool, window string) ([]TalkgroupView, error) {
 	var interval string
 	switch window {
@@ -806,34 +816,58 @@ func (s *Server) listTalkgroups(ctx context.Context, systemSlug string, chatOnly
 	if systemSlug != "" {
 		where = append(where, "s.slug = "+arg(systemSlug))
 	}
+
+	var q string
 	if chatOnly {
-		where = append(where, "tg.last_chat_at IS NOT NULL")
+		turnWhere := fmt.Sprintf("ct.talkgroup_id = tg.id AND NOT ct.is_dead_air AND ct.stt_status = 'done' AND %s", meaningfulTranscriptSQL("ct"))
 		if interval != "" {
-			where = append(where, "tg.last_chat_at >= now() - "+arg(interval)+"::interval")
+			ivParam := arg(interval)
+			where = append(where, "tg.last_call_at >= now() - "+ivParam+"::interval")
+			turnWhere += " AND ct.turn_started_at >= now() - " + ivParam + "::interval"
+		} else {
+			where = append(where, "tg.last_call_at IS NOT NULL")
 		}
+		whereSQL := ""
+		if len(where) > 0 {
+			whereSQL = "WHERE " + strings.Join(where, " AND ")
+		}
+		q = fmt.Sprintf(`
+			SELECT tg.id, tg.system_id, s.slug, s.display_name, tg.talkgroup_num, tg.channel_key,
+			       tg.alpha_tag, tg.description, tg.category, tg.crypto_class,
+			       tg.clear_call_count, tg.encrypted_event_count, tg.last_call_at, stats.last_tx,
+			       stats.recent_count
+			FROM talkgroups tg
+			JOIN systems s ON s.id = tg.system_id
+			JOIN LATERAL (
+				SELECT COUNT(*) AS recent_count, MAX(ct.turn_started_at) AS last_tx
+				FROM call_turns ct
+				WHERE %s
+			) stats ON stats.recent_count > 0
+			%s
+			ORDER BY s.display_name ASC, stats.last_tx DESC NULLS LAST, stats.recent_count DESC, tg.talkgroup_num ASC
+			LIMIT 500
+		`, turnWhere, whereSQL)
+	} else {
+		whereSQL := ""
+		if len(where) > 0 {
+			whereSQL = "WHERE " + strings.Join(where, " AND ")
+		}
+		countExpr := "tg.clear_call_count"
+		if interval != "" {
+			countExpr = fmt.Sprintf("(SELECT COUNT(*) FROM call_turns ct WHERE ct.talkgroup_id = tg.id AND NOT ct.is_dead_air AND ct.turn_started_at >= now() - %s::interval)", arg(interval))
+		}
+		q = fmt.Sprintf(`
+			SELECT tg.id, tg.system_id, s.slug, s.display_name, tg.talkgroup_num, tg.channel_key,
+			       tg.alpha_tag, tg.description, tg.category, tg.crypto_class,
+			       tg.clear_call_count, tg.encrypted_event_count, tg.last_call_at, tg.last_chat_at,
+			       %s AS recent_count
+			FROM talkgroups tg
+			JOIN systems s ON s.id = tg.system_id
+			%s
+			ORDER BY s.display_name ASC, tg.last_chat_at DESC NULLS LAST, tg.clear_call_count DESC, tg.talkgroup_num ASC
+			LIMIT 500
+		`, countExpr, whereSQL)
 	}
-
-	whereSQL := ""
-	if len(where) > 0 {
-		whereSQL = "WHERE " + strings.Join(where, " AND ")
-	}
-
-	countExpr := "tg.clear_call_count"
-	if interval != "" {
-		countExpr = fmt.Sprintf("(SELECT COUNT(*) FROM call_turns ct WHERE ct.talkgroup_id = tg.id AND NOT ct.is_dead_air AND ct.turn_started_at >= now() - %s::interval)", arg(interval))
-	}
-
-	q := fmt.Sprintf(`
-		SELECT tg.id, tg.system_id, s.slug, s.display_name, tg.talkgroup_num, tg.channel_key,
-		       tg.alpha_tag, tg.description, tg.category, tg.crypto_class,
-		       tg.clear_call_count, tg.encrypted_event_count, tg.last_call_at, tg.last_chat_at,
-		       %s AS recent_count
-		FROM talkgroups tg
-		JOIN systems s ON s.id = tg.system_id
-		%s
-		ORDER BY s.display_name ASC, tg.last_chat_at DESC NULLS LAST, tg.clear_call_count DESC, tg.talkgroup_num ASC
-		LIMIT 500
-	`, countExpr, whereSQL)
 
 	rows, err := s.pool.Query(ctx, q, args...)
 	if err != nil {
@@ -1180,6 +1214,7 @@ func (s *Server) loadChatTimeline(ctx context.Context, tgID int64, before *ChatC
 			WHERE t.talkgroup_id = $1
 			  AND NOT t.is_dead_air
 			  AND c.audio_status = 'done'
+			  AND (t.stt_status <> 'done' OR (%s))
 
 			UNION ALL
 
@@ -1214,7 +1249,7 @@ func (s *Server) loadChatTimeline(ctx context.Context, tgID int64, before *ChatC
 		%s
 		ORDER BY occurred_at DESC, kind DESC, item_id DESC
 		LIMIT %s
-	`, cursorFilter, limParam)
+	`, meaningfulTranscriptSQL("t"), cursorFilter, limParam)
 
 	rows, err := tx.Query(ctx, q, args...)
 	if err != nil {

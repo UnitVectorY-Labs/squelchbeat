@@ -86,7 +86,7 @@ func (c *STTClient) Transcribe(ctx context.Context, filename string, wavBytes []
 	if err != nil {
 		return TranscribeResult{}, err
 	}
-	cleaned := CleanTranscript(rawText)
+	cleaned := CleanTranscriptForLanguage(rawText, c.Language)
 	echoRetry := false
 	diag := ""
 
@@ -96,7 +96,7 @@ func (c *STTClient) Transcribe(ctx context.Context, filename string, wavBytes []
 		if err != nil {
 			return TranscribeResult{}, err
 		}
-		cleanedRetry := CleanTranscript(retryText)
+		cleanedRetry := CleanTranscriptForLanguage(retryText, c.Language)
 		if cleanedRetry != "" && IsPromptEcho(cleanedRetry, prompt) {
 			cleaned = ""
 			diag = "persistent_prompt_echo"
@@ -215,10 +215,61 @@ var nonSpeechMarkerRe = regexp.MustCompile(`(?i)\[(?:blank[_\s-]*audio|silence|n
 var multiSpaceRe = regexp.MustCompile(`\s+`)
 
 // CleanTranscript strips recognized non-speech markers without removing arbitrary bracketed spoken content.
+// Transcripts containing only punctuation or whitespace are normalized to the empty string.
 func CleanTranscript(s string) string {
 	s = nonSpeechMarkerRe.ReplaceAllString(s, " ")
 	s = multiSpaceRe.ReplaceAllString(strings.TrimSpace(s), " ")
+	if !hasLetterOrDigit(s) {
+		return ""
+	}
 	return s
+}
+
+// CleanTranscriptForLanguage runs CleanTranscript and additionally drops non-Latin script
+// ASR hallucinations (e.g. CJK, Thai, Cyrillic, Arabic) when the configured language is
+// empty (default English) or a Latin-script language.
+func CleanTranscriptForLanguage(s, language string) string {
+	s = CleanTranscript(s)
+	if s == "" {
+		return ""
+	}
+	if expectsLatinScript(language) && containsNonLatinLetter(s) {
+		return ""
+	}
+	return s
+}
+
+func hasLetterOrDigit(s string) bool {
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsNonLatinLetter(s string) bool {
+	for _, r := range s {
+		if unicode.IsLetter(r) && !unicode.Is(unicode.Latin, r) {
+			return true
+		}
+	}
+	return false
+}
+
+func expectsLatinScript(language string) bool {
+	lang := strings.ToLower(strings.TrimSpace(language))
+	if lang == "" {
+		return true
+	}
+	primary, _, _ := strings.Cut(lang, "-")
+	primary, _, _ = strings.Cut(primary, "_")
+	switch primary {
+	case "en", "es", "fr", "de", "it", "pt", "nl", "sv", "no", "nb", "nn", "da", "fi", "pl", "cs", "sk", "ro", "hu", "tr", "vi", "id", "ms", "tl", "af", "ca", "eu", "gl", "hr", "sl", "et", "lv", "lt", "is", "ga", "cy", "mt", "sq":
+		return true
+	default:
+		return false
+	}
 }
 
 // IsPromptEcho detects prompt leakage via full prompt match, 4-gram overlap,

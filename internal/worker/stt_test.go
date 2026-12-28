@@ -26,6 +26,31 @@ func TestCleanTranscriptAndPromptEcho(t *testing.T) {
 	}
 }
 
+func TestCleanTranscriptForLanguageDropsJunkHallucinations(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		lang string
+		want string
+	}{
+		{name: "chinese hallucination default lang", in: "嗯。", lang: "", want: ""},
+		{name: "chinese hallucination en", in: "看了吗？", lang: "en", want: ""},
+		{name: "mixed latin and chinese hallucination", in: "Quick,哪里播？", lang: "en", want: ""},
+		{name: "thai hallucination", in: "คือใช่ไหม", lang: "", want: ""},
+		{name: "punctuation only", in: " ... ? — ", lang: "en", want: ""},
+		{name: "blank audio marker only", in: "[BLANK_AUDIO] (silence)", lang: "en", want: ""},
+		{name: "normal english preserved", in: "Unit 42, ten-four, copy.", lang: "en", want: "Unit 42, ten-four, copy."},
+		{name: "accented latin preserved", in: "Unit 12 to José, copy.", lang: "en", want: "Unit 12 to José, copy."},
+		{name: "explicit chinese lang preserved", in: "收到，明白。", lang: "zh", want: "收到，明白。"},
+	}
+
+	for _, tc := range cases {
+		if got := CleanTranscriptForLanguage(tc.in, tc.lang); got != tc.want {
+			t.Errorf("%s: CleanTranscriptForLanguage(%q, %q) = %q, want %q", tc.name, tc.in, tc.lang, got, tc.want)
+		}
+	}
+}
+
 func TestSTTClientEchoRetry(t *testing.T) {
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
