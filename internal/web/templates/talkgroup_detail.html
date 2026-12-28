@@ -23,7 +23,7 @@
     <div><dt>Encryption class</dt><dd><span class="sb-pill {{statusClass $tg.CryptoClass}}">{{$tg.CryptoClass}}</span></dd></div>
     <div><dt>Clear calls</dt><dd class="sb-mono">{{$tg.ClearCallCount}}</dd></div>
     <div><dt>Encrypted events</dt><dd class="sb-mono">{{$tg.EncryptedEventCount}}</dd></div>
-    <div><dt>Last call</dt><dd class="sb-mono">{{fmtOptTime $tg.LastCallAt}}</dd></div>
+    <div><dt>Last call</dt><dd class="sb-mono">{{if $tg.LastCallAt}}<time datetime="{{fmtISOOpt $tg.LastCallAt}}" data-time-format="datetime">{{fmtOptTime $tg.LastCallAt}}</time>{{else}}Never{{end}}</dd></div>
     {{if $tg.Description}}<div><dt>Description</dt><dd>{{$tg.Description}}</dd></div>{{end}}
   </dl>
 </div>
@@ -37,17 +37,17 @@
   <div class="table-wrap" tabindex="0">
     <table class="uvy-table">
       <thead>
-        <tr><th>Time (UTC)</th><th>Duration</th><th>Transcript</th><th>Play</th></tr>
+        <tr><th>Time</th><th>Duration</th><th>Transcript</th><th>Play</th></tr>
       </thead>
       <tbody>
         {{range $calls}}
         <tr>
-          <td class="sb-mono">{{fmtUTC .StartedAt}}</td>
+          <td class="sb-mono" data-sort="{{fmtISO .StartedAt}}"><time datetime="{{fmtISO .StartedAt}}" data-time-format="datetime">{{fmtUTC .StartedAt}}</time></td>
           <td class="sb-mono">{{fmtDur .CroppedDurationMs}}</td>
           <td><p class="sb-transcript">{{if .Transcript}}{{.Transcript}}{{else}}<span class="sb-muted">{{.STTStatus}}</span>{{end}}</p></td>
           <td>
             {{if .HasCroppedAudio}}
-            <button type="button" class="uvy-button" data-play-btn data-call-id="{{.ID}}" data-audio-url="/audio/calls/{{.ID}}/cropped" data-play-title="{{$tg.DisplayTitle}}" data-play-sub="{{fmtUTC .StartedAt}}">Play</button>
+            <button type="button" class="uvy-button" data-play-btn data-call-id="{{.ID}}" data-audio-url="/audio/calls/{{.ID}}/cropped" data-play-title="{{$tg.DisplayTitle}}" data-play-sub="{{fmtUTC .StartedAt}}" data-play-time="{{fmtISO .StartedAt}}" data-play-time-format="datetime">Play</button>
             {{end}}
           </td>
         </tr>
@@ -67,12 +67,12 @@
   <div class="table-wrap" tabindex="0">
     <table class="uvy-table">
       <thead>
-        <tr><th>Time (UTC)</th><th>Frequency</th><th>Speaker</th><th>Status</th></tr>
+        <tr><th>Time</th><th>Frequency</th><th>Speaker</th><th>Status</th></tr>
       </thead>
       <tbody>
         {{range $events}}
         <tr>
-          <td class="sb-mono">{{fmtUTC .OccurredAt}}</td>
+          <td class="sb-mono" data-sort="{{fmtISO .OccurredAt}}"><time datetime="{{fmtISO .OccurredAt}}" data-time-format="datetime">{{fmtUTC .OccurredAt}}</time></td>
           <td class="sb-mono">{{fmtMHz .FreqHz}}</td>
           <td class="sb-mono">{{if .SpeakerLabel}}{{.SpeakerLabel}}{{else}}—{{end}}</td>
           <td><span class="sb-pill {{statusClass .DerivedStatus}}">{{.DerivedStatus}}</span></td>

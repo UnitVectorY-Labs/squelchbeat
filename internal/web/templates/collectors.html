@@ -28,7 +28,7 @@
     <div><dt>Device</dt><dd class="sb-mono">{{$c.Device}}</dd></div>
     <div><dt>Center / Rate</dt><dd class="sb-mono">{{fmtMHz $c.CenterHz}} · {{fmtMHz $c.SampleRateHz}}</dd></div>
     <div><dt>Usable passband</dt><dd class="sb-mono">{{fmtMHz $c.MinHz}} – {{fmtMHz $c.MaxHz}}</dd></div>
-    <div><dt>Last heartbeat</dt><dd class="sb-mono">{{fmtOptTime $c.LastHeartbeatAt}} ({{fmtAgo $c.LastHeartbeatAt}})</dd></div>
+    <div><dt>Last heartbeat</dt><dd class="sb-mono">{{if $c.LastHeartbeatAt}}<time datetime="{{fmtISOOpt $c.LastHeartbeatAt}}" data-time-format="datetime">{{fmtOptTime $c.LastHeartbeatAt}}</time> ({{fmtAgo $c.LastHeartbeatAt}}){{else}}Never{{end}}</dd></div>
     {{if $c.ProfileName}}<div><dt>Profile</dt><dd class="sb-mono">{{$c.ProfileName}}</dd></div>{{end}}
     {{if $c.OutboxMetrics}}
     <div>
@@ -47,9 +47,9 @@
   <h3>Recording load · last hour</h3>
   <p>{{$c.HourCalls}} calls/hour · peak {{$c.Peak}}{{if gt $c.Capacity 0}} of {{$c.Capacity}}{{end}} concurrent recordings</p>
   <div class="sb-load">{{range $c.Load}}
-    <div title="{{fmtUTC .Start}} · {{.Calls}} calls"><strong>{{.Peak}}</strong><meter min="0" max="{{$c.Scale}}" value="{{.Peak}}" aria-label="Peak from {{fmtUTC .Start}}"></meter><small>{{fmtTimeShort .Start}}</small></div>
+    <div data-load-bin data-bin-start="{{fmtISO .Start}}" data-bin-calls="{{.Calls}}" title="{{fmtUTC .Start}} · {{.Calls}} calls"><strong>{{.Peak}}</strong><meter min="0" max="{{$c.Scale}}" value="{{.Peak}}" aria-label="Peak from {{fmtUTC .Start}}"></meter><small><time datetime="{{fmtISO .Start}}" data-time-format="hm">{{fmtTimeShort .Start}}</time></small></div>
   {{end}}</div>
-  <p class="sb-muted">Peak overlapping stored calls per five minutes (UTC). Uploads can lag live traffic.{{if $.SystemSlug}} Only the selected system is counted against shared capacity.{{end}}</p>
+  <p class="sb-muted">Peak overlapping stored calls per five minutes (<span data-tz-name>UTC</span>). Uploads can lag live traffic.{{if $.SystemSlug}} Only the selected system is counted against shared capacity.{{end}}</p>
   {{end}}
   <p>Assigned systems</p>
   {{range $c.Systems}}<a class="sb-pill" href="/radio/coverage?system={{.SystemSlug}}">{{.DisplayName}}</a> {{end}}

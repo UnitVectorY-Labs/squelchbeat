@@ -41,7 +41,7 @@
           <td><span class="sb-pill {{statusClass .CryptoClass}}">{{.CryptoClass}}</span></td>
           <td class="sb-mono">{{.ClearCallCount}}</td>
           <td class="sb-mono">{{.EncryptedEventCount}}</td>
-          <td class="sb-mono" data-sort="{{fmtOptTime .LastCallAt}}">{{fmtAgo .LastCallAt}}</td>
+          <td class="sb-mono" data-sort="{{fmtISOOpt .LastCallAt}}">{{fmtAgo .LastCallAt}}</td>
           <td style="white-space:nowrap;">
             {{if .LastChatAt}}<a class="uvy-button" href="/chat/tg/{{.ID}}">Chat</a>{{end}}
             <a class="uvy-button" href="/recordings?system={{.SystemSlug}}&tg={{.ID}}">Recordings</a>

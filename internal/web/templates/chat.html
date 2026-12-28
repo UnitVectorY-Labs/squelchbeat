@@ -159,7 +159,7 @@
           {{range $it := $items}}
             {{if eq $it.Kind "gap"}}
             <li class="sb-gap" data-gap-id="{{$it.ItemID}}">
-              <time datetime="{{fmtISO $it.OccurredAt}}">{{fmtTimeShort $it.OccurredAt}} UTC</time>
+              <time datetime="{{fmtISO $it.OccurredAt}}" data-time-format="time">{{fmtTimeShort $it.OccurredAt}} UTC</time>
               <span>·</span>
               <span>{{if eq $it.GapStatus "missed_clear"}}Missed clear transmission (outside receiver passband){{else}}Unrecorded transmission{{end}}</span>
             </li>
@@ -171,7 +171,10 @@
                 data-audio-url="{{$it.AudioURL}}"
                 data-raw-url="{{$it.RawAudioURL}}"
                 data-play-title="{{$it.SpeakerLabel}}"
-                data-play-sub="{{fmtTimeShort $it.OccurredAt}} UTC · {{fmtDur $it.DurationMs}}">
+                data-play-sub="{{fmtTimeShort $it.OccurredAt}} UTC · {{fmtDur $it.DurationMs}}"
+                data-play-time="{{fmtISO $it.OccurredAt}}"
+                data-play-time-format="time"
+                data-play-dur="{{fmtDur $it.DurationMs}}">
               <div class="sb-avatar" data-identicon-seed="{{if $it.SpeakerID}}{{$it.SpeakerID}}{{else}}{{$it.SpeakerLabel}}{{end}}" aria-hidden="true"></div>
               <div class="sb-msg-body">
                 <div class="sb-msg-head">
@@ -180,7 +183,7 @@
                   {{else}}
                   <span class="sb-msg-speaker">{{$it.SpeakerLabel}}</span>
                   {{end}}
-                  <time class="sb-msg-time" datetime="{{fmtISO $it.OccurredAt}}">{{fmtTimeShort $it.OccurredAt}} UTC</time>
+                  <time class="sb-msg-time" datetime="{{fmtISO $it.OccurredAt}}" data-time-format="time">{{fmtTimeShort $it.OccurredAt}} UTC</time>
                   <span class="sb-msg-dur">{{fmtDur $it.DurationMs}}</span>
                   {{if $it.Emergency}}<span class="sb-pill sb-pill--danger">Emergency</span>{{end}}
                 </div>
@@ -240,12 +243,15 @@
               data-call-id="{{$it.CallID}}"
               data-audio-url="{{$it.AudioURL}}"
               data-play-title="{{$activeSpeaker.DisplayName}} · {{$it.SpeakerLabel}}"
-              data-play-sub="{{fmtUTC $it.OccurredAt}} · {{fmtDur $it.DurationMs}}">
+              data-play-sub="{{fmtUTC $it.OccurredAt}} · {{fmtDur $it.DurationMs}}"
+              data-play-time="{{fmtISO $it.OccurredAt}}"
+              data-play-time-format="datetime"
+              data-play-dur="{{fmtDur $it.DurationMs}}">
             <div class="sb-avatar" data-identicon-seed="{{$activeSpeaker.IdentityValue}}" aria-hidden="true"></div>
             <div class="sb-msg-body">
               <div class="sb-msg-head">
                 <a class="sb-msg-speaker" href="/chat/tg/{{$it.TalkgroupID}}"># {{$it.SpeakerLabel}}</a>
-                <time class="sb-msg-time" datetime="{{fmtISO $it.OccurredAt}}">{{fmtUTC $it.OccurredAt}}</time>
+                <time class="sb-msg-time" datetime="{{fmtISO $it.OccurredAt}}" data-time-format="datetime">{{fmtUTC $it.OccurredAt}}</time>
                 <span class="sb-msg-dur">{{fmtDur $it.DurationMs}}</span>
               </div>
               <p class="sb-transcript">{{if $it.Transcript}}{{$it.Transcript}}{{else}}<span class="sb-muted">(Click to play audio)</span>{{end}}</p>

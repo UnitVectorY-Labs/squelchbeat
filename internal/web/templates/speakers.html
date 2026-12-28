@@ -42,7 +42,7 @@
           <td class="sb-mono">{{.TurnCount}}</td>
           <td class="sb-mono" data-sort="{{.AirtimeMs}}">{{fmtDur64 .AirtimeMs}}</td>
           <td class="sb-mono">{{.TalkgroupCount}}</td>
-          <td class="sb-mono">{{fmtUTC .LastSeenAt}}</td>
+          <td class="sb-mono" data-sort="{{fmtISO .LastSeenAt}}"><time datetime="{{fmtISO .LastSeenAt}}" data-time-format="datetime">{{fmtUTC .LastSeenAt}}</time></td>
         </tr>
         {{end}}
       </tbody>

@@ -47,7 +47,7 @@
       <thead>
         <tr>
           <th>System</th>
-          <th>Time (UTC)</th>
+          <th>Time</th>
           <th>Talkgroup</th>
           <th>Audio</th>
           <th>Transcript &amp; turns</th>
@@ -58,8 +58,8 @@
         {{range $c := $calls}}
         <tr>
           <td class="sb-mono"><a href="/radio/coverage?system={{$c.SystemSlug}}">{{$c.SystemName}}</a></td>
-          <td class="sb-mono" style="white-space:nowrap;">
-            <time datetime="{{fmtISO $c.StartedAt}}">{{fmtUTC $c.StartedAt}}</time>
+          <td class="sb-mono" style="white-space:nowrap;" data-sort="{{fmtISO $c.StartedAt}}">
+            <time datetime="{{fmtISO $c.StartedAt}}" data-time-format="datetime">{{fmtUTC $c.StartedAt}}</time>
             <div class="sb-muted" style="font-size:0.75rem;">{{fmtMHz $c.FreqHz}} · {{$c.Protocol}}</div>
           </td>
           <td class="sb-mono">
@@ -91,7 +91,9 @@
                   <button type="button" class="uvy-button" style="padding:0.1rem 0.4rem;font-size:0.75rem;margin-left:0.35rem;"
                           data-play-btn data-turn-id="{{$t.ID}}" data-audio-url="{{$t.AudioURL}}"
                           data-play-title="{{$t.SpeakerLabel}} · {{$c.TalkgroupLabel}}"
-                          data-play-sub="{{fmtUTC $t.TurnStartedAt}}">Play</button>
+                          data-play-sub="{{fmtUTC $t.TurnStartedAt}}"
+                          data-play-time="{{fmtISO $t.TurnStartedAt}}"
+                          data-play-time-format="datetime">Play</button>
                   {{end}}
                   {{if $t.Transcript}}<div class="sb-transcript" style="margin-top:0.15rem;">{{$t.Transcript}}</div>{{end}}
                 </li>
@@ -108,13 +110,18 @@
                       data-audio-url="/audio/calls/{{$c.ID}}/cropped"
                       data-raw-url="{{if $c.HasRawAudio}}/audio/calls/{{$c.ID}}/raw{{end}}"
                       data-play-title="{{$c.TalkgroupLabel}}"
-                      data-play-sub="{{fmtUTC $c.StartedAt}} · {{fmtDur $c.CroppedDurationMs}}">Play</button>
+                      data-play-sub="{{fmtUTC $c.StartedAt}} · {{fmtDur $c.CroppedDurationMs}}"
+                      data-play-time="{{fmtISO $c.StartedAt}}"
+                      data-play-time-format="datetime"
+                      data-play-dur="{{fmtDur $c.CroppedDurationMs}}">Play</button>
               {{else if $c.HasRawAudio}}
               <button type="button" class="uvy-button" data-play-btn
                       data-call-id="{{$c.ID}}"
                       data-audio-url="/audio/calls/{{$c.ID}}/raw"
                       data-play-title="{{$c.TalkgroupLabel}} (raw)"
-                      data-play-sub="{{fmtUTC $c.StartedAt}}">Raw</button>
+                      data-play-sub="{{fmtUTC $c.StartedAt}}"
+                      data-play-time="{{fmtISO $c.StartedAt}}"
+                      data-play-time-format="datetime">Raw</button>
               {{end}}
               {{if $.AdminEnabled}}
               <button type="button" class="uvy-button" data-admin-action="retranscribe" data-call-id="{{$c.ID}}" data-csrf="{{$.CSRFToken}}">Re-STT</button>

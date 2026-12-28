@@ -112,6 +112,12 @@ func (s *Server) compileTemplates() error {
 		"fmtISO": func(t time.Time) string {
 			return t.UTC().Format(time.RFC3339)
 		},
+		"fmtISOOpt": func(t *time.Time) string {
+			if t == nil {
+				return ""
+			}
+			return t.UTC().Format(time.RFC3339)
+		},
 		"fmtOptTime": func(t *time.Time) string {
 			if t == nil {
 				return "Never"

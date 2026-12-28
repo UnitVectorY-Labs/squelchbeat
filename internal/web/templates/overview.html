@@ -75,7 +75,7 @@
       <thead>
         <tr>
           <th scope="col">System</th>
-          <th scope="col">Time (UTC)</th>
+          <th scope="col">Time</th>
           <th scope="col">Talkgroup</th>
           <th scope="col">Duration</th>
           <th scope="col">Transcript</th>
@@ -86,7 +86,7 @@
         {{range $recent}}
         <tr>
           <td class="sb-mono"><a href="/radio/coverage?system={{.SystemSlug}}">{{.SystemName}}</a></td>
-          <td class="sb-mono" style="white-space:nowrap;">{{fmtTimeShort .StartedAt}}</td>
+          <td class="sb-mono" style="white-space:nowrap;" data-sort="{{fmtISO .StartedAt}}"><time datetime="{{fmtISO .StartedAt}}" data-time-format="time">{{fmtTimeShort .StartedAt}}</time></td>
           <td class="sb-mono">
             <a href="/chat/tg/{{.TalkgroupID}}">{{.TalkgroupLabel}}</a>
             {{if .EffectiveGroup}}<div class="sb-muted" style="font-size:0.75rem;">{{.EffectiveGroup}}</div>{{end}}
@@ -100,13 +100,18 @@
                     data-audio-url="/audio/calls/{{.ID}}/cropped"
                     data-raw-url="{{if .HasRawAudio}}/audio/calls/{{.ID}}/raw{{end}}"
                     data-play-title="{{.TalkgroupLabel}}"
-                    data-play-sub="{{fmtUTC .StartedAt}} · {{fmtDur .CroppedDurationMs}}">Play</button>
+                    data-play-sub="{{fmtUTC .StartedAt}} · {{fmtDur .CroppedDurationMs}}"
+                    data-play-time="{{fmtISO .StartedAt}}"
+                    data-play-time-format="datetime"
+                    data-play-dur="{{fmtDur .CroppedDurationMs}}">Play</button>
             {{else if .HasRawAudio}}
             <button type="button" class="uvy-button" data-play-btn
                     data-call-id="{{.ID}}"
                     data-audio-url="/audio/calls/{{.ID}}/raw"
                     data-play-title="{{.TalkgroupLabel}} (raw)"
-                    data-play-sub="{{fmtUTC .StartedAt}}">Raw</button>
+                    data-play-sub="{{fmtUTC .StartedAt}}"
+                    data-play-time="{{fmtISO .StartedAt}}"
+                    data-play-time-format="datetime">Raw</button>
             {{end}}
           </td>
         </tr>

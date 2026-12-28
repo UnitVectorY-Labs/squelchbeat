@@ -2,6 +2,200 @@
 // Slack-style scrollable feed, persistent audio player, throttled SSE, and Canvas 2D charts.
 
 const MAX_CACHED_ITEMS = 1000;
+const TIME_FORMAT_COOKIE = "sb-time-format";
+const VALID_TIME_FORMATS = new Set(["local-12", "local-24", "utc"]);
+
+function readTimeFormatCookie() {
+  try {
+    const m = document.cookie.match(/(?:^|; )sb-time-format=([^;]*)/);
+    const val = m ? decodeURIComponent(m[1]) : null;
+    return val && VALID_TIME_FORMATS.has(val) ? val : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function readTimeFormat() {
+  const fromCookie = readTimeFormatCookie();
+  if (fromCookie) return fromCookie;
+  try {
+    const val = localStorage.getItem(TIME_FORMAT_COOKIE);
+    if (val && VALID_TIME_FORMATS.has(val)) return val;
+  } catch (_) {}
+  return "local-12";
+}
+
+function writeTimeFormat(value) {
+  if (!VALID_TIME_FORMATS.has(value)) return;
+  try {
+    document.cookie =
+      TIME_FORMAT_COOKIE +
+      "=" +
+      encodeURIComponent(value) +
+      "; path=/; max-age=31536000; SameSite=Lax";
+  } catch (_) {}
+  try {
+    localStorage.setItem(TIME_FORMAT_COOKIE, value);
+  } catch (_) {}
+}
+
+let currentTimeFormat = readTimeFormat();
+const timeFormatters = new Map();
+
+function getFormatter(key, options) {
+  let fmt = timeFormatters.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(undefined, options);
+    timeFormatters.set(key, fmt);
+  }
+  return fmt;
+}
+
+function formatUTC(d, kind) {
+  const iso = d.toISOString();
+  if (kind === "time") return iso.slice(11, 19) + " UTC";
+  if (kind === "hm" || kind === "chart-short") return iso.slice(11, 16) + "Z";
+  if (kind === "chart-long") return iso.slice(5, 16).replace("T", " ") + "Z";
+  return iso.slice(0, 19).replace("T", " ") + " UTC";
+}
+
+function formatTimestamp(iso, kind = "datetime", mode = currentTimeFormat) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  if (mode === "utc") return formatUTC(d, kind);
+
+  const is12 = mode === "local-12";
+  const clock = is12 ? { hour12: true } : { hourCycle: "h23" };
+  const hourOpt = is12 ? "numeric" : "2-digit";
+  const key = `${mode}:${kind}`;
+
+  if (kind === "time") {
+    return getFormatter(key, {
+      hour: hourOpt,
+      minute: "2-digit",
+      second: "2-digit",
+      ...clock,
+    }).format(d);
+  }
+  if (kind === "hm" || kind === "chart-short") {
+    return getFormatter(key, {
+      hour: hourOpt,
+      minute: "2-digit",
+      ...clock,
+    }).format(d);
+  }
+  if (kind === "chart-long") {
+    return getFormatter(
+      key,
+      is12
+        ? { month: "short", day: "numeric", hour: "numeric", hour12: true }
+        : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+    ).format(d);
+  }
+  return getFormatter(key, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: hourOpt,
+    minute: "2-digit",
+    second: "2-digit",
+    ...clock,
+  }).format(d);
+}
+
+function formatTimestampTitle(iso, mode = currentTimeFormat) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const utc = formatUTC(d, "datetime");
+  if (mode === "utc") return utc;
+  const is12 = mode === "local-12";
+  const localFull = getFormatter(`title:${mode}`, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: is12 ? "numeric" : "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZoneName: "short",
+    ...(is12 ? { hour12: true } : { hourCycle: "h23" }),
+  }).format(d);
+  return `${localFull} (${utc})`;
+}
+
+function getTimezoneLabel(mode = currentTimeFormat) {
+  if (mode === "utc") return "UTC";
+  try {
+    const parts = getFormatter("tz-short", { timeZoneName: "short" }).formatToParts(new Date());
+    const tz = parts.find((p) => p.type === "timeZoneName")?.value;
+    return tz || "local time";
+  } catch (_) {
+    return "local time";
+  }
+}
+
+function buildPlaySubtitle(playTime, playTimeFormat, playDur, fallback = "") {
+  if (!playTime) return fallback;
+  const formatted = formatTimestamp(playTime, playTimeFormat || "datetime");
+  return playDur ? `${formatted} · ${playDur}` : formatted;
+}
+
+function hydrateTimes(scope = document) {
+  if (!scope || !scope.querySelectorAll) return;
+  scope.querySelectorAll("time[datetime]").forEach((el) => {
+    const iso = el.getAttribute("datetime");
+    if (!iso) return;
+    el.textContent = formatTimestamp(iso, el.dataset.timeFormat || "datetime");
+    el.title = formatTimestampTitle(iso);
+  });
+  scope.querySelectorAll("[data-load-bin]").forEach((el) => {
+    const iso = el.dataset.binStart;
+    if (!iso) return;
+    const formatted = formatTimestamp(iso, "datetime");
+    const calls = el.dataset.binCalls || "0";
+    el.title = `${formatted} · ${calls} calls`;
+    const meter = el.querySelector("meter");
+    if (meter) meter.setAttribute("aria-label", `Peak from ${formatted}`);
+  });
+  const tzLabel = getTimezoneLabel();
+  scope.querySelectorAll("[data-tz-name]").forEach((el) => {
+    el.textContent = tzLabel;
+  });
+}
+
+function applyTimeFormat(next, persist = true) {
+  if (!VALID_TIME_FORMATS.has(next)) return;
+  currentTimeFormat = next;
+  if (persist) writeTimeFormat(next);
+  const select = document.getElementById("time-format");
+  if (select && select.value !== next) select.value = next;
+  hydrateTimes(document);
+  if (currentPlayback.playTime && playerSub) {
+    playerSub.textContent = buildPlaySubtitle(
+      currentPlayback.playTime,
+      currentPlayback.playTimeFormat,
+      currentPlayback.playDur,
+      playerSub.textContent,
+    );
+  }
+  window.dispatchEvent(new CustomEvent("sb:timeformat", { detail: { format: next } }));
+}
+
+function initTimeFormatControl() {
+  const select = document.getElementById("time-format");
+  if (!select) return;
+  select.value = currentTimeFormat;
+  select.hidden = false;
+  select.addEventListener("change", () => {
+    applyTimeFormat(select.value, true);
+  });
+  window.addEventListener("storage", (event) => {
+    if (event.key === TIME_FORMAT_COOKIE && event.newValue && VALID_TIME_FORMATS.has(event.newValue)) {
+      applyTimeFormat(event.newValue, false);
+    }
+  });
+}
 
 const playerDock = document.getElementById("player-dock");
 const audioEl = document.getElementById("audio-player");
@@ -18,6 +212,9 @@ let currentPlayback = {
   audioUrl: "",
   rawUrl: "",
   usingRaw: false,
+  playTime: "",
+  playTimeFormat: "datetime",
+  playDur: "",
 };
 
 // Deterministic RF-inspired SVG avatar (oscilloscope wave, propagation rings, spectrum bars, etc.)
@@ -128,18 +325,23 @@ function loadPlayerPrefs() {
   } catch (_) {}
 }
 
-export function playAudioItem({ turnId, audioUrl, rawUrl, title, subtitle }) {
+export function playAudioItem({ turnId, audioUrl, rawUrl, title, subtitle, playTime, playTimeFormat, playDur }) {
   if (!audioEl || !audioUrl) return;
   currentPlayback = {
     turnId: turnId || null,
     audioUrl,
     rawUrl: rawUrl || "",
     usingRaw: false,
+    playTime: playTime || "",
+    playTimeFormat: playTimeFormat || "datetime",
+    playDur: playDur || "",
   };
 
   if (playerDock) playerDock.hidden = false;
   if (playerTitle) playerTitle.textContent = title || "Transmission";
-  if (playerSub) playerSub.textContent = subtitle || "";
+  if (playerSub) {
+    playerSub.textContent = buildPlaySubtitle(playTime, playTimeFormat, playDur, subtitle || "");
+  }
   if (playerDownload) {
     playerDownload.href = audioUrl + (audioUrl.includes("?") ? "&download=1" : "?download=1");
   }
@@ -192,6 +394,8 @@ if (playerCloseBtn && playerDock && audioEl) {
     audioEl.pause();
     audioEl.removeAttribute("src");
     audioEl.load();
+    currentPlayback.playTime = "";
+    currentPlayback.playDur = "";
     if (playerDock.classList.contains("sb-player-dock--fixed")) {
       playerDock.hidden = true;
     } else {
@@ -211,6 +415,9 @@ function activatePlayableTarget(el) {
     rawUrl: el.dataset.rawUrl || "",
     title: el.dataset.playTitle || "Transmission",
     subtitle: el.dataset.playSub || "",
+    playTime: el.dataset.playTime || "",
+    playTimeFormat: el.dataset.playTimeFormat || "datetime",
+    playDur: el.dataset.playDur || "",
   });
 }
 
@@ -291,11 +498,7 @@ function setLiveState(state, label) {
 }
 
 function formatShortTime(iso) {
-  try {
-    return new Date(iso).toISOString().slice(11, 19) + " UTC";
-  } catch (_) {
-    return iso || "";
-  }
+  return formatTimestamp(iso, "time");
 }
 
 function formatDur(ms) {
@@ -310,7 +513,9 @@ function buildMessageRow(item) {
     li.dataset.gapId = String(item.item_id);
     const timeEl = document.createElement("time");
     timeEl.dateTime = item.occurred_at;
+    timeEl.dataset.timeFormat = "time";
     timeEl.textContent = formatShortTime(item.occurred_at);
+    timeEl.title = formatTimestampTitle(item.occurred_at);
     const label = document.createElement("span");
     label.textContent =
       item.gap_status === "missed_clear"
@@ -329,6 +534,9 @@ function buildMessageRow(item) {
   li.dataset.rawUrl = item.raw_audio_url || "";
   li.dataset.playTitle = item.speaker_label || "Unknown";
   li.dataset.playSub = `${formatShortTime(item.occurred_at)} · ${formatDur(item.duration_ms)}`;
+  li.dataset.playTime = item.occurred_at || "";
+  li.dataset.playTimeFormat = "time";
+  li.dataset.playDur = formatDur(item.duration_ms);
 
   if (currentPlayback.turnId && String(currentPlayback.turnId) === String(item.item_id)) {
     li.classList.add("is-playing");
@@ -360,7 +568,9 @@ function buildMessageRow(item) {
   const timeEl = document.createElement("time");
   timeEl.className = "sb-msg-time";
   timeEl.dateTime = item.occurred_at;
+  timeEl.dataset.timeFormat = "time";
   timeEl.textContent = formatShortTime(item.occurred_at);
+  timeEl.title = formatTimestampTitle(item.occurred_at);
   head.append(timeEl);
 
   const dur = document.createElement("span");
@@ -497,6 +707,7 @@ if (chatRoot) {
       for (const child of [...main.children]) if (child !== dock) child.remove();
       main.prepend(...next.children);
       hydrateIdenticons(main);
+      hydrateTimes(main);
       bindFeed();
       if (positions.has(url)) feedScroll.scrollTop = positions.get(url);
       else if (chatRoot.dataset.tgId && !new URL(url).searchParams.has("before")) scrollFeedToBottom();
@@ -695,10 +906,11 @@ function initCoverageChart() {
     ctx.fillStyle = muted;
     ctx.textAlign = "center";
     const idxs = [0, Math.floor(buckets.length / 2), buckets.length - 1];
+    const labelKind = buckets.length > 26 ? "chart-long" : "chart-short";
     for (const idx of new Set(idxs)) {
       const x = padL + idx * (plotW / buckets.length) + barW / 2;
-      const lbl = buckets[idx].bucket.slice(buckets.length > 26 ? 5 : 11, 16).replace("T", " ") + "Z";
-      ctx.fillText(lbl, Math.min(W - 24, Math.max(padL + 20, x)), H - 8);
+      const lbl = formatTimestamp(buckets[idx].bucket, labelKind);
+      ctx.fillText(lbl, Math.min(W - 36, Math.max(padL + 32, x)), H - 8);
     }
   }
 
@@ -708,9 +920,12 @@ function initCoverageChart() {
   const mo = new MutationObserver(render);
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+  window.addEventListener("sb:timeformat", render);
 }
 
 // Bootstrap on load
+initTimeFormatControl();
+hydrateTimes(document);
 hydrateIdenticons(document);
 initCoverageChart();
 loadPlayerPrefs();

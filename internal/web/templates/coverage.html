@@ -30,16 +30,16 @@
       <span class="sb-key" style="--key:var(--uvy-chart-4)">In band, unrecorded</span>
     </div>
   </div>
-  <p>Counts include stored calls and unlinked radio events. Encrypted attempts are counted when reported by the collector. Times in UTC.</p>
+  <p>Counts include stored calls and unlinked radio events. Encrypted attempts are counted when reported by the collector. Times in <span data-tz-name>UTC</span>.</p>
   <div class="sb-chart-wrap">
     <canvas id="coverage-chart" aria-label="Signal observations histogram"></canvas>
   </div>
   <script id="coverage-chart-data" type="application/json">{{toJSON $buckets}}</script>
 </div>
 
-<details><summary>Counts by interval (UTC)</summary>
+<details><summary>Counts by interval (<span data-tz-name>UTC</span>)</summary>
     <div class="table-wrap"><table><thead><tr><th>Start</th><th>Recorded</th><th>Encrypted</th><th>Out of band</th><th>In band, unrecorded</th></tr></thead>
-    <tbody>{{range $buckets}}<tr><td>{{fmtUTC .Bucket}}</td><td>{{.Recorded}}</td><td>{{.Encrypted}}</td><td>{{.OutOfBand}}</td><td>{{.Other}}</td></tr>{{end}}</tbody></table></div>
+    <tbody>{{range $buckets}}<tr><td class="sb-mono" data-sort="{{fmtISO .Bucket}}"><time datetime="{{fmtISO .Bucket}}" data-time-format="datetime">{{fmtUTC .Bucket}}</time></td><td>{{.Recorded}}</td><td>{{.Encrypted}}</td><td>{{.OutOfBand}}</td><td>{{.Other}}</td></tr>{{end}}</tbody></table></div>
   </details>
 <section class="uvy-panel">
   <div class="uvy-panel__header">

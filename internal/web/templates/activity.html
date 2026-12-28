@@ -34,7 +34,7 @@
       <thead>
         <tr>
           <th>System</th>
-          <th>Time (UTC)</th>
+          <th>Time</th>
           <th>Talkgroup</th>
           <th>Frequency</th>
           <th>First speaker</th>
@@ -46,7 +46,7 @@
         {{range $events}}
         <tr>
           <td class="sb-mono"><a href="/radio/coverage?system={{.SystemSlug}}">{{.SystemName}}</a></td>
-          <td class="sb-mono" style="white-space:nowrap;">{{fmtUTC .OccurredAt}}</td>
+          <td class="sb-mono" style="white-space:nowrap;" data-sort="{{fmtISO .OccurredAt}}"><time datetime="{{fmtISO .OccurredAt}}" data-time-format="datetime">{{fmtUTC .OccurredAt}}</time></td>
           <td class="sb-mono">
             <a href="/talkgroups/{{.TalkgroupID}}">{{.TalkgroupLabel}}</a>
             <div class="sb-muted" style="font-size:0.75rem;">TG {{.TalkgroupNum}}{{if .Group}} · {{.Group}}{{end}}</div>
