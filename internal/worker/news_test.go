@@ -23,3 +23,10 @@ func TestNewsEvidence(t *testing.T) {
 		t.Fatal("routine traffic must be skippable")
 	}
 }
+
+func TestNewsKeepsSupportedProposals(t *testing.T) {
+	stories, err := parseStories(`{"stories":[{"id":1,"headline":"Unknown","summary":"Bad link","sources":[1]},{"id":0,"headline":"Bridge closed","summary":"Traffic diverted.","sources":[7]}]}`, []dispatch{{N: 7}}, nil)
+	if err != errRejectedStory || len(stories) != 1 || stories[0].Headline != "Bridge closed" {
+		t.Fatalf("%v %v", stories, err)
+	}
+}

@@ -95,8 +95,15 @@ func (w *Worker) edit(ctx context.Context, messages []dispatch, existing []bulle
 	if len(reply.Choices) == 0 || reply.Choices[0].Finish == "length" {
 		return nil, errors.New("incomplete news response")
 	}
-	return parseStories(reply.Choices[0].Message.Content, messages, existing)
+	stories, err := parseStories(reply.Choices[0].Message.Content, messages, existing)
+	if errors.Is(err, errRejectedStory) {
+		w.logger.Warn("discarded unsupported news proposal", "accepted", len(stories))
+		return stories, nil
+	}
+	return stories, err
 }
+
+var errRejectedStory = errors.New("unsupported news proposal")
 
 func parseStories(content string, messages []dispatch, existing []bulletin) ([]bulletin, error) {
 	var result struct{ Stories []bulletin }
@@ -111,20 +118,19 @@ func parseStories(content string, messages []dispatch, existing []bulletin) ([]b
 	for _, m := range messages {
 		valid[m.N] = true
 	}
-	for i, b := range result.Stories {
-		if b.ID != 0 && !allowed[b.ID] || strings.TrimSpace(b.Headline) == "" || strings.TrimSpace(b.Summary) == "" || len([]rune(b.Headline)) > 180 || len([]rune(b.Summary)) > 750 || len(b.Sources) == 0 {
-			return nil, errors.New("invalid news article")
+	var accepted []bulletin
+	var rejected error
+	for _, b := range result.Stories {
+		if b.ID != 0 && !allowed[b.ID] || strings.TrimSpace(b.Headline) == "" || strings.TrimSpace(b.Summary) == "" || len([]rune(b.Headline)) > 180 || len([]rune(b.Summary)) > 750 || len(b.Sources) == 0 || slices.ContainsFunc(b.Sources, func(n int) bool { return !valid[n] }) {
+			rejected = errRejectedStory
+			continue
 		}
 		delete(allowed, b.ID)
 		slices.Sort(b.Sources)
-		result.Stories[i].Sources = slices.Compact(b.Sources)
-		for _, n := range result.Stories[i].Sources {
-			if !valid[n] {
-				return nil, errors.New("unknown news source")
-			}
-		}
+		b.Sources = slices.Compact(b.Sources)
+		accepted = append(accepted, b)
 	}
-	return result.Stories, nil
+	return accepted, rejected
 }
 
 // Normal traffic takes one request. For bursts, screen parallel windows,
@@ -181,7 +187,7 @@ func (w *Worker) newsCycle(ctx context.Context) error {
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT t.id,t.talkgroup_id,to_char(t.turn_started_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),left(t.transcript,600)
- FROM news_queue q JOIN call_turns t ON t.id=q.turn_id ORDER BY q.turn_id LIMIT $1`, 64*w.cfg.NewsConcurrency)
+ FROM news_queue q JOIN call_turns t ON t.id=q.turn_id ORDER BY t.turn_started_at,q.turn_id LIMIT $1`, 64*w.cfg.NewsConcurrency)
 		if err != nil {
 			return err
 		}
