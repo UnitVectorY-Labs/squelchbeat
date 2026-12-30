@@ -461,6 +461,11 @@ func (w *Worker) handleSTTTranscribe(ctx context.Context, job *Job) error {
 	}
 
 	if strings.TrimSpace(res.Text) != "" {
+		if w.newsEnabled() {
+			if _, err := tx.Exec(ctx, "INSERT INTO news_queue VALUES ($1) ON CONFLICT DO NOTHING", turnID); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE talkgroups
 			SET last_chat_at = GREATEST(COALESCE(last_chat_at, $2), $2), updated_at = now()

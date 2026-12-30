@@ -49,7 +49,7 @@ flowchart LR
     Worker -->|"Claim Jobs (SKIP LOCKED)"| PG
     Worker -->|"Read Raw / Write Cropped WAV"| Blob
     Worker -->|"Audio Transcriptions"| STT
-    Worker -.->|"Future Story Collation"| LLM
+    Worker -.->|"News generation"| LLM
 
     Browser -->|"HTML / Navigation / Audio Range"| Web
     Web -->|"SSE Live Updates"| Browser

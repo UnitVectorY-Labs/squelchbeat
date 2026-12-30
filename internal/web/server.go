@@ -194,6 +194,7 @@ func (s *Server) compileTemplates() error {
 		"activity.html",
 		"chat.html",
 		"settings.html",
+		"news.html",
 	}
 
 	for _, name := range pageNames {
@@ -276,6 +277,7 @@ func (s *Server) Routes() http.Handler {
 
 	// User settings page
 	mux.HandleFunc("GET /settings", s.handleSettings)
+	mux.HandleFunc("GET /news", s.handleNews)
 
 	return mux
 }

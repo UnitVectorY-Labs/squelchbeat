@@ -36,8 +36,8 @@ type Worker struct {
 	leaseDur   time.Duration
 	renewEvery time.Duration
 
-	sttSem      chan struct{}
-	sttLimiter  *rateLimiter
+	sttSem       chan struct{}
+	sttLimiter   *rateLimiter
 	claimCounter atomic.Uint64
 
 	// Operational counters
@@ -138,6 +138,9 @@ func (w *Worker) Run(ctx context.Context) error {
 
 	// Start periodic maintenance scheduler (blob_gc, reconcile)
 	var wg sync.WaitGroup
+	if w.newsEnabled() {
+		wg.Go(func() { w.runNews(ctx) })
+	}
 	wg.Add(1)
 	go func() {
 		defer wg.Done()

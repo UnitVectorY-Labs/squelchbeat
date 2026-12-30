@@ -24,7 +24,7 @@ Full architecture and technical design documentation lives under [`docs/`](docs/
 - [Storage](docs/STORAGE.md) — Swappable audio blob storage layer (`local` filesystem and `s3`-compatible object storage), key layout, range playback, and retention.
 - [Collector Durability](docs/COLLECTORS.md) — Local buffering, capacity policy, acknowledgements, and restart recovery.
 - [Ingestion](docs/INGESTION.md) — Bidirectional gRPC collector contract for P25, DMR, NXDN, and YSF receivers, multi-SDR support, delivery acknowledgements, and idempotency.
-- [Processing](docs/PROCESSING.md) — Asynchronous worker pipeline for dead-air cropping, voice conditioning, OpenAI-compatible speech-to-text, and planned LLM story collation.
+- [Processing](docs/PROCESSING.md) — Asynchronous worker pipeline for dead-air cropping, voice conditioning, OpenAI-compatible speech-to-text, and optional News generation.
 - [User Interface](docs/UI.md) — Web layer architecture, `uvy-design` adoption contract, RF Monitoring Console, and Chat-Inspired Talkgroup Interface.
 - [Deployment](docs/DEPLOYMENT.md) — Binary subcommands, container roles, configuration contract, health probes, and reference deployment topologies.
 

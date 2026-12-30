@@ -745,3 +745,13 @@ body.sb-chat-body .site-footer {
 .workspace th select:not([hidden]) { display: block; width: 10rem; }
 .layout .sidebar-group { font-weight: 700; color: var(--uvy-text); }
 .sb-chat-main[aria-busy] { cursor: progress; }
+
+.sb-news { max-width: 46rem; margin: 2rem auto; overflow-wrap: anywhere; }
+.sb-news article { border-top: 1px solid var(--uvy-border); padding-block: 1.5rem; }
+.sb-news h2 { margin: .4rem 0; line-height: 1.2; }
+.sb-news-meta { color: var(--uvy-text-muted); font-size: .85rem; }
+.sb-news-meta strong { color: var(--uvy-accent); }
+.sb-news-groups { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .75rem; }
+.sb-news summary { cursor: pointer; padding-block: .35rem; font-weight: 600; }
+.sb-news-source { border-left: 2px solid var(--uvy-border); padding-left: 1rem; margin-block: 1rem; }
+.sb-news audio { max-width: 100%; }

@@ -20,7 +20,7 @@ import (
 var migrationsFS embed.FS
 
 // ExpectedSchemaVersion is the minimum schema version required by this binary.
-const ExpectedSchemaVersion = 1
+const ExpectedSchemaVersion = 2
 
 const migrationAdvisoryLockID int64 = 0x5351424D49470001 // "SQBMIG\x00\x01"
 

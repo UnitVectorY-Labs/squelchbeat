@@ -30,6 +30,6 @@ This documentation defines the target architecture, data model, component bounda
 - [Storage](STORAGE.md) — Swappable audio blob storage layer (local filesystem and S3-compatible object storage), key layout, range playback, and retention.
 - [Collector Durability](COLLECTORS.md) — Local persistence, delivery acknowledgements, capacity policy, and restart recovery.
 - [Ingestion](INGESTION.md) — Bidirectional gRPC collector contract for P25, DMR, NXDN, and YSF receivers, multi-SDR support, durable delivery in both directions, and idempotency.
-- [Processing](PROCESSING.md) — Asynchronous worker pipeline for dead-air cropping, voice conditioning, OpenAI-compatible speech-to-text, and planned LLM story collation.
+- [Processing](PROCESSING.md) — Asynchronous worker pipeline for dead-air cropping, voice conditioning, OpenAI-compatible speech-to-text, and optional News generation.
 - [User Interface](UI.md) — Web layer architecture, `uvy-design` adoption contract, RF Monitoring Console, and Chat-Inspired Talkgroup Interface.
 - [Deployment](DEPLOYMENT.md) — Binary subcommands, container roles, configuration contract, health probes, and reference deployment topologies.

@@ -15,7 +15,7 @@ flowchart LR
     Crop --> STT["Playable turn → stt_transcribe"]
     Crop --> Skip["Dead air → skipped_dead_air"]
     STT --> Done["Publish turn + roll up call"]
-    Done -.-> Future["Future story jobs"]
+    Done -.-> Future["News queue"]
 ```
 
 ## Queue and Lease Protocol
@@ -83,9 +83,13 @@ Assemble nonempty transcripts in turn order, adding speaker labels for multi-tur
 
 Admin re-transcription increments the selected turn generations, resets their state to pending, and enqueues jobs transactionally. Call-wide re-transcription does this for all playable turns. DSP reprocessing increments the call audio generation and all dependent turn generations; superseded jobs cannot publish or enqueue STT. Serialize these operations under the same parent lock. Preserve published audio/text until replacements commit, visibly indicating pending/error replacement. Re-cropping requires retained raw audio; return `409 input_expired` if it has been removed. STT re-runs use retained current turn/call audio, never double-condition a cropped recording.
 
-## Future Story Collation
+## News
 
-An optional `llm_digest` stage may read completed transcripts and write separate `stories`/`story_calls` records with source references. It is outside initial scope. Its failure or absence must not affect capture, archival audio, transcription, or chat delivery.
+Set both `SQUELCHBEAT_NEWS_API_URL` (full OpenAI-compatible chat completions endpoint) and `SQUELCHBEAT_NEWS_MODEL` on every worker to enable News. An optional `SQUELCHBEAT_NEWS_API_KEY` supplies bearer authentication. The provider receives transcript excerpts, channel IDs, times and recent stories. Use a provider authorized for this data. Generated reports are unverified.
+
+New nonempty transcriptions enter a durable queue. One worker checks it every `SQUELCHBEAT_NEWS_INTERVAL_SEC` (default 180 seconds). Empty cycles cost no requests. Up to 64 messages across all channels go into one call with the most recent 24 stories seen within four hours. Larger batches use up to `SQUELCHBEAT_NEWS_CONCURRENCY` parallel calls (default 4), then one combined pass over selected evidence if any. Failures leave queued messages for retry. Check worker logs for repeated news cycle errors.
+
+The News tab shows the latest revision, prior versions, contributing channels and source audio. Explicit resolution closes a story. Two hours without evidence marks it inactive. Audio availability follows recording retention.
 
 ## Verification
 

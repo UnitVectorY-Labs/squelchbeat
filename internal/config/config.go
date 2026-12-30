@@ -45,12 +45,14 @@ type Config struct {
 	WorkerLeaseSec             int
 
 	// STT
-	STTAPIURL     string
-	STTAPIKey     string
-	STTModel      string
-	STTPrompt     string
-	STTLanguage   string
-	STTTimeoutSec int
+	STTAPIURL                        string
+	STTAPIKey                        string
+	STTModel                         string
+	NewsURL, NewsModel, NewsKey      string
+	NewsConcurrency, NewsIntervalSec int
+	STTPrompt                        string
+	STTLanguage                      string
+	STTTimeoutSec                    int
 
 	// Web
 	WebAddr              string
@@ -88,6 +90,11 @@ func Load() (*Config, error) {
 		STTAPIURL:                  strings.TrimSpace(os.Getenv("SQUELCHBEAT_STT_API_URL")),
 		STTAPIKey:                  strings.TrimSpace(os.Getenv("SQUELCHBEAT_STT_API_KEY")),
 		STTModel:                   strings.TrimSpace(os.Getenv("SQUELCHBEAT_STT_MODEL")),
+		NewsURL:                    strings.TrimSpace(os.Getenv("SQUELCHBEAT_NEWS_API_URL")),
+		NewsModel:                  strings.TrimSpace(os.Getenv("SQUELCHBEAT_NEWS_MODEL")),
+		NewsKey:                    os.Getenv("SQUELCHBEAT_NEWS_API_KEY"),
+		NewsConcurrency:            max(1, envInt("SQUELCHBEAT_NEWS_CONCURRENCY", 4)),
+		NewsIntervalSec:            max(1, envInt("SQUELCHBEAT_NEWS_INTERVAL_SEC", 180)),
 		STTPrompt:                  os.Getenv("SQUELCHBEAT_STT_PROMPT"),
 		STTLanguage:                strings.TrimSpace(os.Getenv("SQUELCHBEAT_STT_LANGUAGE")),
 		STTTimeoutSec:              envInt("SQUELCHBEAT_STT_TIMEOUT_SEC", 60),

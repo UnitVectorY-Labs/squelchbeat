@@ -1,0 +1,32 @@
+{{define "newsTime"}}<time datetime="{{fmtISO .}}" data-time-format="datetime">{{fmtUTC .}}</time>{{end}}
+{{define "content"}}
+<section class="sb-news">
+  <h1>News</h1>
+  <p>Automated summaries of radio reports may contain errors. Inactive means no recent reports.</p>
+  {{range .Data.Articles}}
+  <article id="story-{{.ID}}">
+    <div class="sb-news-meta"><strong>{{.Status}}</strong> · Posted {{template "newsTime" .Posted}}{{if .History}} · Updated {{template "newsTime" .Updated}}{{end}}</div>
+    <h2>{{.Headline}}</h2>
+    <p>{{.Summary}}</p>
+    <div class="sb-news-groups">{{range .Groups}}<a class="sb-pill" href="/chat/tg/{{.Group}}">{{.Name}}</a>{{end}}</div>
+    {{if .Sources}}<details>
+      <summary>Recordings ({{len .Sources}})</summary>
+      {{range .Sources}}<div class="sb-news-source">
+        <div><a href="/audio/turns/{{.Turn}}">{{.Name}}</a> · {{template "newsTime" .Recorded}}</div>
+        <p>{{.Transcript}}</p>
+        <audio preload="none" controls src="/audio/turns/{{.Turn}}"></audio>
+      </div>{{end}}
+    </details>{{end}}
+    {{if .History}}<details>
+      <summary>Previous versions ({{len .History}})</summary>
+      {{range .History}}<div class="sb-news-source">
+        <div class="sb-news-meta">{{.Status}} · {{template "newsTime" .Updated}}</div>
+        <strong>{{.Headline}}</strong><p>{{.Summary}}</p>
+      </div>{{end}}
+    </details>{{end}}
+  </article>
+  {{else}}<p>No stories on this page yet.</p>{{end}}
+  {{if .Data.Previous}}<a class="uvy-button" href="/news?page={{.Data.Previous}}">Newer stories</a>{{end}}
+  {{if .Data.Next}}<a class="uvy-button" href="/news?page={{.Data.Next}}">Older stories</a>{{end}}
+</section>
+{{end}}

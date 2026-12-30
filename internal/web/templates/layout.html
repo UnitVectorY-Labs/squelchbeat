@@ -30,7 +30,8 @@
 
       <nav aria-label="Main navigation">
         <a href="/chat"{{if eq .NavSection "chat"}} aria-current="page"{{end}}>Chat</a>
-        <a href="/"{{if and (not .IsChatLayout) (ne .NavSection "settings")}} aria-current="page"{{end}}>Monitor</a>
+        <a href="/"{{if and (not .IsChatLayout) (ne .NavSection "settings") (ne .NavSection "news")}} aria-current="page"{{end}}>Monitor</a>
+        <a href="/news"{{if eq .NavSection "news"}} aria-current="page"{{end}}>News</a>
       </nav>
 
       <div class="sb-header-actions">
