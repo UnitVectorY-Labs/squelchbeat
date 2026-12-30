@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"os"
 	"strings"
 	"sync"
@@ -24,7 +25,12 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-const chunkBytes = 64 * 1024
+const (
+	chunkBytes              = 64 * 1024
+	initialReconnectBackoff = 1 * time.Second
+	maxReconnectBackoff     = 5 * time.Minute
+	minHealthySession       = 10 * time.Second
+)
 
 // HeartbeatBuilder supplies the collector's current receiver state for periodic heartbeats.
 type HeartbeatBuilder func(offline bool, stats OutboxStats) *collectorv1.Heartbeat
@@ -40,6 +46,12 @@ type Shipper struct {
 	Logger      *slog.Logger
 
 	hbSeq int64
+
+	// Optional hooks for deterministic testing.
+	sessionFn func(ctx context.Context, onConnected func()) error
+	nowFn     func() time.Time
+	sleepFn   func(ctx context.Context, d time.Duration) bool
+	randN     func(n int64) int64
 }
 
 func (s *Shipper) readToken() (string, error) {
@@ -56,31 +68,78 @@ func (s *Shipper) readToken() (string, error) {
 
 // Run maintains a persistent bidirectional gRPC stream with jittered exponential backoff until ctx is cancelled.
 func (s *Shipper) Run(ctx context.Context) error {
-	backoff := 1 * time.Second
+	backoff := initialReconnectBackoff
+	runSess := s.sessionFn
+	if runSess == nil {
+		runSess = s.runSession
+	}
 	for {
 		if ctx.Err() != nil {
 			return nil
 		}
-		err := s.runSession(ctx)
+		var connectedAt time.Time
+		err := runSess(ctx, func() {
+			connectedAt = s.now()
+		})
 		if ctx.Err() != nil {
 			return nil
 		}
-		s.Logger.Warn("ingest stream disconnected, retrying", "err", err, "backoff", backoff)
-		t := time.NewTimer(backoff)
-		select {
-		case <-ctx.Done():
-			t.Stop()
+		if !connectedAt.IsZero() && s.now().Sub(connectedAt) >= minHealthySession {
+			backoff = initialReconnectBackoff
+		}
+		delay := s.jitteredBackoff(backoff)
+		s.Logger.Warn("ingest stream disconnected, retrying", "err", err, "backoff", delay)
+		if !s.sleep(ctx, delay) {
 			return nil
-		case <-t.C:
 		}
 		backoff *= 2
-		if backoff > 5*time.Minute {
-			backoff = 5 * time.Minute
+		if backoff > maxReconnectBackoff {
+			backoff = maxReconnectBackoff
 		}
 	}
 }
 
-func (s *Shipper) runSession(ctx context.Context) error {
+func (s *Shipper) now() time.Time {
+	if s.nowFn != nil {
+		return s.nowFn()
+	}
+	return time.Now()
+}
+
+func (s *Shipper) sleep(ctx context.Context, d time.Duration) bool {
+	if s.sleepFn != nil {
+		return s.sleepFn(ctx, d)
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
+func (s *Shipper) jitteredBackoff(base time.Duration) time.Duration {
+	if base > maxReconnectBackoff {
+		base = maxReconnectBackoff
+	}
+	maxJitter := int64(base / 3)
+	if maxJitter <= 0 {
+		return base
+	}
+	randFn := s.randN
+	if randFn == nil {
+		randFn = rand.Int64N
+	}
+	delay := base + time.Duration(randFn(maxJitter))
+	if delay > maxReconnectBackoff {
+		return maxReconnectBackoff
+	}
+	return delay
+}
+
+func (s *Shipper) runSession(ctx context.Context, onConnected func()) error {
 	tok, err := s.readToken()
 	if err != nil {
 		return err
@@ -146,6 +205,9 @@ func (s *Shipper) runSession(ctx context.Context) error {
 		return fmt.Errorf("expected Welcome frame, got %T", first.Body)
 	}
 	s.Logger.Info("connected to squelchbeat ingest", "target", s.Target, "connection_id", welcome.ConnectionId)
+	if onConnected != nil {
+		onConnected()
+	}
 
 	// Channels for coordinating responses with senders.
 	uploadReadyCh := make(chan *collectorv1.UploadReady, 8)
