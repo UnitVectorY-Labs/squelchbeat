@@ -59,7 +59,7 @@ func (w *Worker) edit(ctx context.Context, messages []dispatch, existing []bulle
 		return nil, err
 	}
 	body, err := json.Marshal(map[string]any{
-		"model": w.cfg.NewsModel, "temperature": 0, "max_tokens": 3500,
+		"model": w.cfg.NewsModel, "temperature": 0, "max_tokens": 4500,
 		"response_format":      map[string]string{"type": "json_object"},
 		"chat_template_kwargs": map[string]bool{"enable_thinking": false},
 		"messages":             []map[string]string{{"role": "system", "content": newsPrompt}, {"role": "user", "content": string(input)}},
@@ -75,7 +75,7 @@ func (w *Worker) edit(ctx context.Context, messages []dispatch, existing []bulle
 	if w.cfg.NewsKey != "" {
 		req.Header.Set("Authorization", "Bearer "+w.cfg.NewsKey)
 	}
-	resp, err := (&http.Client{Timeout: 100 * time.Second}).Do(req)
+	resp, err := (&http.Client{Timeout: 135 * time.Second}).Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -135,31 +135,49 @@ func parseStories(content string, messages []dispatch, existing []bulletin) ([]b
 
 // Normal traffic takes one request. For bursts, screen parallel windows,
 // then edit only the selected evidence together to reconcile shared incidents.
-func (w *Worker) curate(ctx context.Context, msg []dispatch, existing []bulletin) ([]bulletin, error) {
-	if len(msg) <= 64 {
-		return w.edit(ctx, msg, existing)
+const newsWindow = 48
+
+func (w *Worker) curate(ctx context.Context, msg []dispatch, existing []bulletin) ([]bulletin, []int64, error) {
+	type window struct {
+		batch   []dispatch
+		stories []bulletin
+		err     error
 	}
-	selected := make([]bool, len(msg)+1)
+	var windows []*window
 	var wg sync.WaitGroup
-	var first error
-	var once sync.Once
-	for batch := range slices.Chunk(msg, 64) {
-		wg.Go(func() {
-			stories, err := w.edit(ctx, batch, existing)
-			if err != nil {
-				once.Do(func() { first = err })
-				return
-			}
-			for _, b := range stories {
-				for _, n := range b.Sources {
-					selected[n] = true
-				}
-			}
-		})
+	for batch := range slices.Chunk(msg, newsWindow) {
+		part := &window{batch: batch}
+		windows = append(windows, part)
+		wg.Go(func() { part.stories, part.err = w.edit(ctx, part.batch, existing) })
 	}
 	wg.Wait()
-	if first != nil {
-		return nil, first
+	var done []int64
+	var candidates []bulletin
+	selected := make([]bool, len(msg)+1)
+	contributing := 0
+	for _, part := range windows {
+		if part.err != nil {
+			w.logger.Warn("news window deferred", "error", part.err, "messages", len(part.batch))
+			continue
+		}
+		for _, m := range part.batch {
+			done = append(done, m.turn)
+		}
+		if len(part.stories) > 0 {
+			contributing++
+		}
+		candidates = append(candidates, part.stories...)
+		for _, b := range part.stories {
+			for _, n := range b.Sources {
+				selected[n] = true
+			}
+		}
+	}
+	if len(done) == 0 {
+		return nil, nil, errors.New("all news windows deferred")
+	}
+	if contributing < 2 {
+		return candidates, done, nil
 	}
 	var evidence []dispatch
 	for _, m := range msg {
@@ -167,10 +185,8 @@ func (w *Worker) curate(ctx context.Context, msg []dispatch, existing []bulletin
 			evidence = append(evidence, m)
 		}
 	}
-	if len(evidence) == 0 {
-		return nil, nil
-	}
-	return w.edit(ctx, evidence, existing)
+	stories, err := w.edit(ctx, evidence, existing)
+	return stories, done, err
 }
 
 func (w *Worker) newsCycle(ctx context.Context) error {
@@ -187,7 +203,7 @@ func (w *Worker) newsCycle(ctx context.Context) error {
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT t.id,t.talkgroup_id,to_char(t.turn_started_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),left(t.transcript,600)
- FROM news_queue q JOIN call_turns t ON t.id=q.turn_id ORDER BY t.turn_started_at,q.turn_id LIMIT $1`, 64*w.cfg.NewsConcurrency)
+ FROM news_queue q JOIN call_turns t ON t.id=q.turn_id ORDER BY t.turn_started_at,q.turn_id LIMIT $1`, newsWindow*w.cfg.NewsConcurrency)
 		if err != nil {
 			return err
 		}
@@ -221,7 +237,7 @@ func (w *Worker) newsCycle(ctx context.Context) error {
 		if rows.Err() != nil {
 			return rows.Err()
 		}
-		stories, err := w.curate(ctx, msg, existing)
+		stories, done, err := w.curate(ctx, msg, existing)
 		if err != nil {
 			return err
 		}
@@ -230,9 +246,9 @@ func (w *Worker) newsCycle(ctx context.Context) error {
 				return err
 			}
 		}
-		_, err = tx.Exec(ctx, "DELETE FROM news_queue WHERE turn_id=ANY($1)", ids)
+		_, err = tx.Exec(ctx, "DELETE FROM news_queue WHERE turn_id=ANY($1)", done)
 		if err == nil {
-			w.logger.Info("news batch", "messages", len(ids), "stories", len(stories))
+			w.logger.Info("news batch", "messages", len(done), "stories", len(stories))
 		}
 		return err
 	})

@@ -1,6 +1,14 @@
 package worker
 
-import "testing"
+import (
+	"github.com/UnitVectorY-Labs/squelchbeat/internal/config"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
 
 func TestNewsEvidence(t *testing.T) {
 	messages := []dispatch{{N: 3}, {N: 5}}
@@ -28,5 +36,27 @@ func TestNewsKeepsSupportedProposals(t *testing.T) {
 	stories, err := parseStories(`{"stories":[{"id":1,"headline":"Unknown","summary":"Bad link","sources":[1]},{"id":0,"headline":"Bridge closed","summary":"Traffic diverted.","sources":[7]}]}`, []dispatch{{N: 7}}, nil)
 	if err != errRejectedStory || len(stories) != 1 || stories[0].Headline != "Bridge closed" {
 		t.Fatalf("%v %v", stories, err)
+	}
+}
+
+func TestDeferIncompleteNewsWindow(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(body), "timeout") {
+			w.WriteHeader(503)
+			return
+		}
+		io.WriteString(w, `{"choices":[{"message":{"content":"{\"stories\":[]}"}}]}`)
+	}))
+	defer srv.Close()
+	worker := Worker{cfg: &config.Config{NewsURL: srv.URL}, logger: slog.Default()}
+	msgs := make([]dispatch, newsWindow+1)
+	for i := range msgs {
+		msgs[i] = dispatch{N: i + 1, turn: int64(i + 1)}
+	}
+	msgs[0].Text = "timeout"
+	_, done, err := worker.curate(t.Context(), msgs, nil)
+	if err != nil || len(done) != 1 || done[0] != newsWindow+1 {
+		t.Fatalf("done=%v err=%v", done, err)
 	}
 }
