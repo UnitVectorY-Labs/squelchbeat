@@ -85,7 +85,7 @@ Admin re-transcription increments the selected turn generations, resets their st
 
 ## News
 
-Set both `SQUELCHBEAT_NEWS_API_URL` (full OpenAI-compatible chat completions endpoint) and `SQUELCHBEAT_NEWS_MODEL` on every worker to enable News. An optional `SQUELCHBEAT_NEWS_API_KEY` supplies bearer authentication. The provider receives transcript excerpts, channel IDs, times and recent stories. Use a provider authorized for this data. Generated reports are unverified.
+Set both `SQUELCHBEAT_NEWS_API_URL` (full OpenAI-compatible chat completions endpoint) and `SQUELCHBEAT_NEWS_MODEL` on every worker to enable News. An optional `SQUELCHBEAT_NEWS_API_KEY` supplies bearer authentication. Set `SQUELCHBEAT_NEWS_REASONING_EFFORT` to send a provider-supported reasoning level, or leave unset to omit it. The endpoint must support strict JSON Schema structured outputs. The provider receives transcript excerpts, channel IDs, times and recent stories. Use a provider authorized for this data. Generated reports are unverified.
 
 New nonempty transcriptions enter a durable queue. One worker checks it every `SQUELCHBEAT_NEWS_INTERVAL_SEC` (default 180 seconds). Empty cycles cost no requests. Up to 48 messages across all channels go into one call with the most recent 24 stories seen within four hours. Larger batches use up to `SQUELCHBEAT_NEWS_CONCURRENCY` parallel calls (default 4), then one combined pass over selected evidence when multiple windows contribute stories. Failed windows leave their messages queued for retry. Check worker logs for repeated news cycle errors.
 

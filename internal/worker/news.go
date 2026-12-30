@@ -58,12 +58,15 @@ func (w *Worker) edit(ctx context.Context, messages []dispatch, existing []bulle
 	if err != nil {
 		return nil, err
 	}
-	body, err := json.Marshal(map[string]any{
+	payload := map[string]any{
 		"model": w.cfg.NewsModel, "temperature": 0, "max_tokens": 4500,
-		"response_format":      map[string]string{"type": "json_object"},
-		"chat_template_kwargs": map[string]bool{"enable_thinking": false},
-		"messages":             []map[string]string{{"role": "system", "content": newsPrompt}, {"role": "user", "content": string(input)}},
-	})
+		"response_format": newsFormat(messages, existing),
+		"messages":        []map[string]string{{"role": "system", "content": newsPrompt}, {"role": "user", "content": string(input)}},
+	}
+	if effort := w.cfg.NewsReasoningEffort; effort != "" {
+		payload["reasoning_effort"] = effort
+	}
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
 	}
@@ -279,4 +282,32 @@ func publish(ctx context.Context, tx pgx.Tx, b bulletin, ids []int64) error {
 		}
 	}
 	return nil
+}
+
+// Constrain references to the exact evidence and stories supplied in this call.
+func newsFormat(messages []dispatch, existing []bulletin) map[string]any {
+	ids := []int64{0}
+	for _, b := range existing {
+		ids = append(ids, b.ID)
+	}
+	sources := make([]int, len(messages))
+	for i, m := range messages {
+		sources[i] = m.N
+	}
+	story := map[string]any{
+		"type": "object", "additionalProperties": false,
+		"required": []string{"id", "headline", "summary", "closed", "sources"},
+		"properties": map[string]any{
+			"id":       map[string]any{"type": "integer", "enum": ids},
+			"headline": map[string]any{"type": "string", "minLength": 1, "maxLength": 180},
+			"summary":  map[string]any{"type": "string", "minLength": 1, "maxLength": 750},
+			"closed":   map[string]string{"type": "boolean"},
+			"sources":  map[string]any{"type": "array", "minItems": 1, "items": map[string]any{"type": "integer", "enum": sources}},
+		},
+	}
+	schema := map[string]any{
+		"type": "object", "additionalProperties": false, "required": []string{"stories"},
+		"properties": map[string]any{"stories": map[string]any{"type": "array", "items": story}},
+	}
+	return map[string]any{"type": "json_schema", "json_schema": map[string]any{"name": "news", "strict": true, "schema": schema}}
 }

@@ -49,6 +49,7 @@ type Config struct {
 	STTAPIKey                        string
 	STTModel                         string
 	NewsURL, NewsModel, NewsKey      string
+	NewsReasoningEffort              string
 	NewsConcurrency, NewsIntervalSec int
 	STTPrompt                        string
 	STTLanguage                      string
@@ -93,6 +94,7 @@ func Load() (*Config, error) {
 		NewsURL:                    strings.TrimSpace(os.Getenv("SQUELCHBEAT_NEWS_API_URL")),
 		NewsModel:                  strings.TrimSpace(os.Getenv("SQUELCHBEAT_NEWS_MODEL")),
 		NewsKey:                    os.Getenv("SQUELCHBEAT_NEWS_API_KEY"),
+		NewsReasoningEffort:        strings.TrimSpace(os.Getenv("SQUELCHBEAT_NEWS_REASONING_EFFORT")),
 		NewsConcurrency:            max(1, envInt("SQUELCHBEAT_NEWS_CONCURRENCY", 4)),
 		NewsIntervalSec:            max(1, envInt("SQUELCHBEAT_NEWS_INTERVAL_SEC", 180)),
 		STTPrompt:                  os.Getenv("SQUELCHBEAT_STT_PROMPT"),
