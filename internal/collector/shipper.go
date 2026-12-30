@@ -2,13 +2,14 @@ package collector
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"math/rand/v2"
+	"math/big"
 	"os"
 	"strings"
 	"sync"
@@ -130,13 +131,24 @@ func (s *Shipper) jitteredBackoff(base time.Duration) time.Duration {
 	}
 	randFn := s.randN
 	if randFn == nil {
-		randFn = rand.Int64N
+		randFn = cryptoRandInt64N
 	}
 	delay := base + time.Duration(randFn(maxJitter))
 	if delay > maxReconnectBackoff {
 		return maxReconnectBackoff
 	}
 	return delay
+}
+
+func cryptoRandInt64N(n int64) int64 {
+	if n <= 0 {
+		return 0
+	}
+	v, err := rand.Int(rand.Reader, big.NewInt(n))
+	if err != nil {
+		return 0
+	}
+	return v.Int64()
 }
 
 func (s *Shipper) runSession(ctx context.Context, onConnected func()) error {

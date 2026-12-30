@@ -191,3 +191,18 @@ func TestShipperRunExitsOnCancelDuringSleep(t *testing.T) {
 		t.Fatal("Run did not exit promptly after context cancellation")
 	}
 }
+
+func TestCryptoRandInt64N(t *testing.T) {
+	if got := cryptoRandInt64N(0); got != 0 {
+		t.Errorf("cryptoRandInt64N(0) = %d, want 0", got)
+	}
+	if got := cryptoRandInt64N(-5); got != 0 {
+		t.Errorf("cryptoRandInt64N(-5) = %d, want 0", got)
+	}
+	for range 32 {
+		got := cryptoRandInt64N(100)
+		if got < 0 || got >= 100 {
+			t.Fatalf("cryptoRandInt64N(100) = %d, want in [0, 100)", got)
+		}
+	}
+}
