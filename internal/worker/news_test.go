@@ -15,15 +15,15 @@ func TestNewsEvidence(t *testing.T) {
 	existing := []bulletin{{ID: 8}}
 	for _, bad := range []string{
 		`{}`, `{"stories":null}`,
-		`{"stories":[{"id":9,"headline":"Test","summary":"Text","sources":[3]}]}`,
-		`{"stories":[{"id":8,"headline":"Test","summary":"Text","sources":[4]}]}`,
-		`{"stories":[{"headline":"Test","summary":"Text","sources":[]}]}`,
+		`{"stories":[{"id":9,"severity":"Moderate","category":"Traffic","headline":"Test","summary":"Text","sources":[3]}]}`,
+		`{"stories":[{"id":8,"severity":"Moderate","category":"Traffic","headline":"Test","summary":"Text","sources":[4]}]}`,
+		`{"stories":[{"severity":"Moderate","category":"Traffic","headline":"Test","summary":"Text","sources":[]}]}`,
 	} {
 		if _, err := parseStories(bad, messages, existing); err == nil {
 			t.Errorf("accepted %s", bad)
 		}
 	}
-	stories, err := parseStories(`{"stories":[{"id":8,"headline":"Road reopens","summary":"Crews cleared the road.","closed":true,"sources":[5,3,3]}]}`, messages, existing)
+	stories, err := parseStories(`{"stories":[{"id":8,"severity":"Moderate","category":"Traffic","headline":"Road reopens","summary":"Crews cleared the road.","closed":true,"sources":[5,3,3]}]}`, messages, existing)
 	if err != nil || len(stories) != 1 || !stories[0].Closed || len(stories[0].Sources) != 2 {
 		t.Fatalf("%v %v", stories, err)
 	}
@@ -33,7 +33,7 @@ func TestNewsEvidence(t *testing.T) {
 }
 
 func TestNewsKeepsSupportedProposals(t *testing.T) {
-	stories, err := parseStories(`{"stories":[{"id":1,"headline":"Unknown","summary":"Bad link","sources":[1]},{"id":0,"headline":"Bridge closed","summary":"Traffic diverted.","sources":[7]}]}`, []dispatch{{N: 7}}, nil)
+	stories, err := parseStories(`{"stories":[{"id":1,"severity":"Moderate","category":"Traffic","headline":"Unknown","summary":"Bad link","sources":[1]},{"id":0,"severity":"Moderate","category":"Traffic","headline":"Bridge closed","summary":"Traffic diverted.","sources":[7]}]}`, []dispatch{{N: 7}}, nil)
 	if err != errRejectedStory || len(stories) != 1 || stories[0].Headline != "Bridge closed" {
 		t.Fatalf("%v %v", stories, err)
 	}
@@ -76,5 +76,19 @@ func TestNewsStructuredOutput(t *testing.T) {
 	_, err := worker.edit(t.Context(), []dispatch{{N: 3}, {N: 11}}, []bulletin{{ID: 8}})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCategoryAdmission(t *testing.T) {
+	active := []string{"Traffic"}
+	for _, name := range []string{"Fire", "Weather", "Utilities", "Rescue", "Crime", "Flooding", "Transit", "Hazards", "Medical"} {
+		admitCategory(&active, name)
+	}
+	if len(active) != 10 || admitCategory(&active, " traffic ") != "Traffic" || admitCategory(&active, "New") != "Other" {
+		t.Fatal(active)
+	}
+	active = active[1:]
+	if admitCategory(&active, "Road 23") != "Other" || admitCategory(&active, "Public safety") != "Public safety" {
+		t.Fatal(active)
 	}
 }

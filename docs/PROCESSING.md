@@ -91,6 +91,8 @@ New nonempty transcriptions enter a durable queue. One worker checks it every `S
 
 The News tab shows the latest revision, prior versions, contributing channels and source audio. Explicit resolution closes a story. Two hours without evidence marks it inactive. Audio availability follows recording retention.
 
+Each editorial response assigns a category and an impact level (Low, Moderate, High or Critical). The model reuses topics seen in the last 30 days. The worker admits up to ten topics plus Other, matching names case-insensitively. Unused topics age out of the prompt while archived articles retain their original labels. Changes to severity or category create revisions. Legacy rows use Unknown severity until classified.
+
 ## Verification
 
 Synthetic integration tests must cover worker death/lease expiry, stale worker completion, exhausted crash retries, concurrent turn rollups, dependency outage and recovery, generation changes during inference, and backlog fairness. Verify that database/object-store faults never publish missing audio pointers and that raw retention cannot remove inputs needed by queued or recoverable failed jobs.

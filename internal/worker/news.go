@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -21,6 +22,8 @@ import (
 var newsPrompt string
 
 type bulletin struct {
+	Category string `json:"category"`
+	Severity string `json:"severity"`
 	ID       int64  `json:"id"`
 	Headline string `json:"headline"`
 	Summary  string `json:"summary"`
@@ -53,8 +56,8 @@ func (w *Worker) runNews(ctx context.Context) {
 	}
 }
 
-func (w *Worker) edit(ctx context.Context, messages []dispatch, existing []bulletin) ([]bulletin, error) {
-	input, err := json.Marshal(map[string]any{"messages": messages, "existing": existing})
+func (w *Worker) edit(ctx context.Context, messages []dispatch, existing []bulletin, categories ...string) ([]bulletin, error) {
+	input, err := json.Marshal(map[string]any{"messages": messages, "existing": existing, "categories": categories})
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +127,7 @@ func parseStories(content string, messages []dispatch, existing []bulletin) ([]b
 	var accepted []bulletin
 	var rejected error
 	for _, b := range result.Stories {
-		if b.ID != 0 && !allowed[b.ID] || strings.TrimSpace(b.Headline) == "" || strings.TrimSpace(b.Summary) == "" || len([]rune(b.Headline)) > 180 || len([]rune(b.Summary)) > 750 || len(b.Sources) == 0 || slices.ContainsFunc(b.Sources, func(n int) bool { return !valid[n] }) {
+		if !slices.Contains(newsSeverities, b.Severity) || b.ID != 0 && !allowed[b.ID] || strings.TrimSpace(b.Headline) == "" || strings.TrimSpace(b.Summary) == "" || len([]rune(b.Headline)) > 180 || len([]rune(b.Summary)) > 750 || len(b.Sources) == 0 || slices.ContainsFunc(b.Sources, func(n int) bool { return !valid[n] }) {
 			rejected = errRejectedStory
 			continue
 		}
@@ -140,7 +143,7 @@ func parseStories(content string, messages []dispatch, existing []bulletin) ([]b
 // then edit only the selected evidence together to reconcile shared incidents.
 const newsWindow = 48
 
-func (w *Worker) curate(ctx context.Context, msg []dispatch, existing []bulletin) ([]bulletin, []int64, error) {
+func (w *Worker) curate(ctx context.Context, msg []dispatch, existing []bulletin, categories ...string) ([]bulletin, []int64, error) {
 	type window struct {
 		batch   []dispatch
 		stories []bulletin
@@ -151,7 +154,7 @@ func (w *Worker) curate(ctx context.Context, msg []dispatch, existing []bulletin
 	for batch := range slices.Chunk(msg, newsWindow) {
 		part := &window{batch: batch}
 		windows = append(windows, part)
-		wg.Go(func() { part.stories, part.err = w.edit(ctx, part.batch, existing) })
+		wg.Go(func() { part.stories, part.err = w.edit(ctx, part.batch, existing, categories...) })
 	}
 	wg.Wait()
 	var done []int64
@@ -188,7 +191,7 @@ func (w *Worker) curate(ctx context.Context, msg []dispatch, existing []bulletin
 			evidence = append(evidence, m)
 		}
 	}
-	stories, err := w.edit(ctx, evidence, existing)
+	stories, err := w.edit(ctx, evidence, existing, categories...)
 	return stories, done, err
 }
 
@@ -201,7 +204,7 @@ func (w *Worker) newsCycle(ctx context.Context) error {
 		// Silence ends tracking without claiming an incident was resolved.
 		if _, err := tx.Exec(ctx, `WITH stale AS (
  SELECT * FROM news_articles WHERE status='Active' AND last_seen<now()-interval '2 hours'
- ), archived AS (INSERT INTO news_history SELECT id,updated,status,headline,summary FROM stale)
+ ), archived AS (INSERT INTO news_history SELECT id,updated,status,headline,summary,category,severity FROM stale)
  UPDATE news_articles SET status='Inactive',updated=now() WHERE id IN (SELECT id FROM stale)`); err != nil {
 			return err
 		}
@@ -224,14 +227,14 @@ func (w *Worker) newsCycle(ctx context.Context) error {
 		if rows.Err() != nil || len(msg) == 0 {
 			return rows.Err()
 		}
-		rows, err = tx.Query(ctx, `SELECT id,headline,summary,status='Closed',to_char(last_seen AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') FROM news_articles WHERE last_seen>now()-interval '4 hours' ORDER BY last_seen DESC LIMIT 24`)
+		rows, err = tx.Query(ctx, `SELECT id,headline,summary,category,severity,status='Closed',to_char(last_seen AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') FROM news_articles WHERE last_seen>now()-interval '4 hours' ORDER BY last_seen DESC LIMIT 24`)
 		if err != nil {
 			return err
 		}
 		existing := []bulletin{}
 		for rows.Next() {
 			var b bulletin
-			if err := rows.Scan(&b.ID, &b.Headline, &b.Summary, &b.Closed, &b.Seen); err != nil {
+			if err := rows.Scan(&b.ID, &b.Headline, &b.Summary, &b.Category, &b.Severity, &b.Closed, &b.Seen); err != nil {
 				rows.Close()
 				return err
 			}
@@ -240,11 +243,20 @@ func (w *Worker) newsCycle(ctx context.Context) error {
 		if rows.Err() != nil {
 			return rows.Err()
 		}
-		stories, done, err := w.curate(ctx, msg, existing)
+		rows, err = tx.Query(ctx, `SELECT category FROM news_articles WHERE last_seen>now()-interval '30 days' AND category<>'Other' GROUP BY category ORDER BY count(*) DESC,category LIMIT 10`)
+		if err != nil {
+			return err
+		}
+		categories, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		stories, done, err := w.curate(ctx, msg, existing, categories...)
 		if err != nil {
 			return err
 		}
 		for _, b := range stories {
+			b.Category = admitCategory(&categories, b.Category)
 			if err := publish(ctx, tx, b, ids); err != nil {
 				return err
 			}
@@ -263,15 +275,15 @@ func publish(ctx context.Context, tx pgx.Tx, b bulletin, ids []int64) error {
 		status = "Closed"
 	}
 	if b.ID == 0 {
-		if err := tx.QueryRow(ctx, "INSERT INTO news_articles(headline,summary,status) VALUES($1,$2,$3) RETURNING id", b.Headline, b.Summary, status).Scan(&b.ID); err != nil {
+		if err := tx.QueryRow(ctx, "INSERT INTO news_articles(headline,summary,status,category,severity) VALUES($1,$2,$3,$4,$5) RETURNING id", b.Headline, b.Summary, status, b.Category, b.Severity).Scan(&b.ID); err != nil {
 			return err
 		}
 	} else {
 		_, err := tx.Exec(ctx, `WITH old AS (
- INSERT INTO news_history SELECT id,updated,status,headline,summary FROM news_articles
- WHERE id=$1 AND (headline,summary,status) IS DISTINCT FROM ($2,$3,$4) RETURNING article_id)
- UPDATE news_articles SET headline=$2,summary=$3,status=$4,last_seen=now(),
- updated=CASE WHEN EXISTS(SELECT FROM old) THEN clock_timestamp() ELSE updated END WHERE id=$1`, b.ID, b.Headline, b.Summary, status)
+ INSERT INTO news_history SELECT id,updated,status,headline,summary,category,severity FROM news_articles
+ WHERE id=$1 AND (headline,summary,status,category,severity) IS DISTINCT FROM ($2,$3,$4,$5,$6) RETURNING article_id)
+ UPDATE news_articles SET headline=$2,summary=$3,status=$4,category=$5,severity=$6,last_seen=now(),
+ updated=CASE WHEN EXISTS(SELECT FROM old) THEN clock_timestamp() ELSE updated END WHERE id=$1`, b.ID, b.Headline, b.Summary, status, b.Category, b.Severity)
 		if err != nil {
 			return err
 		}
@@ -296,11 +308,13 @@ func newsFormat(messages []dispatch, existing []bulletin) map[string]any {
 	}
 	story := map[string]any{
 		"type": "object", "additionalProperties": false,
-		"required": []string{"id", "headline", "summary", "closed", "sources"},
+		"required": []string{"id", "headline", "summary", "closed", "sources", "category", "severity"},
 		"properties": map[string]any{
 			"id":       map[string]any{"type": "integer", "enum": ids},
 			"headline": map[string]any{"type": "string", "minLength": 1, "maxLength": 180},
 			"summary":  map[string]any{"type": "string", "minLength": 1, "maxLength": 750},
+			"category": map[string]any{"type": "string", "minLength": 1, "maxLength": 32},
+			"severity": map[string]any{"type": "string", "enum": newsSeverities},
 			"closed":   map[string]string{"type": "boolean"},
 			"sources":  map[string]any{"type": "array", "minItems": 1, "items": map[string]any{"type": "integer", "enum": sources}},
 		},
@@ -310,4 +324,27 @@ func newsFormat(messages []dispatch, existing []bulletin) map[string]any {
 		"properties": map[string]any{"stories": map[string]any{"type": "array", "items": story}},
 	}
 	return map[string]any{"type": "json_schema", "json_schema": map[string]any{"name": "news", "strict": true, "schema": schema}}
+}
+
+var newsSeverities = []string{"Low", "Moderate", "High", "Critical"}
+var categoryName = regexp.MustCompile(`^[A-Za-z]+( [A-Za-z]+){0,2}$`)
+
+// Apply admissions serially after parallel edits so simultaneous proposals
+// cannot exceed the rolling vocabulary limit.
+func admitCategory(active *[]string, proposed string) string {
+	name := strings.Join(strings.Fields(proposed), " ")
+	if len(name) > 32 || !categoryName.MatchString(name) || strings.EqualFold(name, "Other") {
+		return "Other"
+	}
+	for _, label := range *active {
+		if strings.EqualFold(name, label) {
+			return label
+		}
+	}
+	if len(*active) >= 10 {
+		return "Other"
+	}
+	name = strings.ToUpper(name[:1]) + strings.ToLower(name[1:])
+	*active = append(*active, name)
+	return name
 }
