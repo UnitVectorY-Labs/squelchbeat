@@ -1,0 +1,217 @@
+{{define "newsTime"}}<time datetime="{{fmtISO .}}" data-time-format="datetime">{{fmtUTC .}}</time>{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{$art := $d.Article}}
+{{$tab := $d.Tab}}
+<div class="sb-news-shell">
+  <nav class="uvy-breadcrumbs" aria-label="Breadcrumb">
+    <ol>
+      <li><a href="/news">News</a></li>
+      <li><a href="{{$d.CategoryFilterURL}}">{{$art.DisplayCategory}}</a></li>
+      <li aria-current="page">Story #{{$art.ID}}</li>
+    </ol>
+  </nav>
+
+  <header class="sb-article-header {{$art.StorySeverityClass}}">
+    <div class="sb-story-badges">
+      <span class="{{$art.StatusClass}}">{{$art.DisplayStatus}}</span>
+      <span class="{{$art.SeverityClass}}" title="Severity: {{$art.DisplaySeverity}}"><span class="sb-sev-mark" aria-hidden="true"></span><span class="sr-only">Severity: </span>{{$art.DisplaySeverity}}</span>
+      <a class="{{$art.CategoryClass}}" href="{{$d.CategoryFilterURL}}"><span class="sb-cat-dot" aria-hidden="true"></span>{{$art.DisplayCategory}}</a>
+    </div>
+    <h1 class="sb-article-title">{{$art.Headline}}</h1>
+    <div class="sb-article-times">
+      <span>Posted {{template "newsTime" $art.Posted}}</span>
+      {{if $art.HasUpdates}}
+      <span class="sb-meta-sep" aria-hidden="true">·</span>
+      <span>Updated {{template "newsTime" $art.Updated}}</span>
+      {{end}}
+      {{if $art.ShowLastSeen}}
+      <span class="sb-meta-sep" aria-hidden="true">·</span>
+      <span>Last report {{template "newsTime" $art.LastSeen}}</span>
+      {{end}}
+    </div>
+  </header>
+
+  <nav class="uvy-tabs sb-news-tabs" aria-label="Article sections">
+    <a class="sb-news-tab" href="{{$art.ArticleURL}}"{{if eq $tab "overview"}} aria-current="page"{{end}}>Overview</a>
+    <a class="sb-news-tab" href="{{$art.HistoryURL}}"{{if eq $tab "history"}} aria-current="page"{{end}}>Revision history <span class="sb-tab-count">{{$art.TotalVersions}}</span></a>
+    <a class="sb-news-tab" href="{{$art.MessagesURL}}"{{if eq $tab "messages"}} aria-current="page"{{end}}>Linked messages <span class="sb-tab-count">{{$art.SourceCount}}</span></a>
+  </nav>
+
+  {{if eq $tab "overview"}}
+  <div class="uvy-stack">
+    <section class="uvy-panel" aria-labelledby="story-summary-title">
+      <div class="uvy-panel__header">
+        <h2 id="story-summary-title">Summary</h2>
+        <span class="uvy-count">Version {{$art.TotalVersions}}</span>
+      </div>
+      <p class="sb-article-summary">{{$art.Summary}}</p>
+      <div class="uvy-panel__footer">
+        <div class="uvy-actions">
+          <a class="uvy-button" href="{{$art.MessagesURL}}">Listen to linked messages ({{$art.SourceCount}})</a>
+          <a class="uvy-button uvy-button--quiet" href="{{$art.HistoryURL}}">Revision history ({{$art.TotalVersions}})</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="uvy-panel" aria-labelledby="story-details-title">
+      <div class="uvy-panel__header">
+        <h2 id="story-details-title">Story details</h2>
+      </div>
+      <dl class="uvy-kv sb-article-kv">
+        <div>
+          <dt>Status</dt>
+          <dd class="sb-kv-inline">
+            <span class="{{$art.StatusClass}}">{{$art.DisplayStatus}}</span>
+            {{if eq $art.DisplayStatus "Inactive"}}<span class="uvy-hint">No recent radio reports</span>{{end}}
+          </dd>
+        </div>
+        <div>
+          <dt>Severity</dt>
+          <dd><span class="{{$art.SeverityClass}}"><span class="sb-sev-mark" aria-hidden="true"></span>{{$art.DisplaySeverity}}</span></dd>
+        </div>
+        <div>
+          <dt>Category</dt>
+          <dd><a class="{{$art.CategoryClass}}" href="{{$d.CategoryFilterURL}}"><span class="sb-cat-dot" aria-hidden="true"></span>{{$art.DisplayCategory}}</a></dd>
+        </div>
+        <div>
+          <dt>First posted</dt>
+          <dd>{{template "newsTime" $art.Posted}}</dd>
+        </div>
+        {{if $art.HasUpdates}}
+        <div>
+          <dt>Last updated</dt>
+          <dd>{{template "newsTime" $art.Updated}}</dd>
+        </div>
+        {{end}}
+        {{if $art.ShowLastSeen}}
+        <div>
+          <dt>Last radio report</dt>
+          <dd>{{template "newsTime" $art.LastSeen}}</dd>
+        </div>
+        {{end}}
+        <div>
+          <dt>Talkgroups</dt>
+          <dd>
+            {{if $art.Groups}}
+            <div class="sb-chip-list">
+              {{range $art.Groups}}
+              <a class="sb-attrib-chip" href="/chat/tg/{{.GroupID}}">{{.Name}}{{if gt .Count 1}} <span class="sb-chip-count">{{.Count}}</span>{{end}}</a>
+              {{end}}
+            </div>
+            {{else}}
+            <span class="uvy-unknown">None recorded</span>
+            {{end}}
+          </dd>
+        </div>
+        <div>
+          <dt>Reporting radios</dt>
+          <dd>
+            {{if $art.Units}}
+            <div class="sb-chip-list">
+              {{range $art.Units}}
+              {{if .UnitID}}
+              <a class="sb-attrib-chip sb-attrib-chip--unit" href="/chat/speaker/{{.UnitID}}">{{.Label}}{{if gt .Count 1}} <span class="sb-chip-count">{{.Count}}</span>{{end}}</a>
+              {{else}}
+              <span class="sb-attrib-chip sb-attrib-chip--unit">{{.Label}}{{if gt .Count 1}} <span class="sb-chip-count">{{.Count}}</span>{{end}}</span>
+              {{end}}
+              {{end}}
+            </div>
+            {{else}}
+            <span class="uvy-unknown">Not identified in radio metadata</span>
+            {{end}}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  </div>
+
+  {{else if eq $tab "history"}}
+  <section class="uvy-panel sb-news-panel" aria-labelledby="story-history-title">
+    <div class="uvy-panel__header">
+      <h2 id="story-history-title">Revision history</h2>
+      <span class="uvy-count">{{len $d.Revisions}} {{if eq (len $d.Revisions) 1}}version{{else}}versions{{end}} · newest first</span>
+    </div>
+    <ol class="sb-rev-list">
+      {{range $d.Revisions}}
+      <li class="sb-rev-item{{if .IsCurrent}} is-current{{end}}">
+        <div class="sb-rev-head">
+          <div class="sb-rev-id">
+            <strong>Version {{.Version}}</strong>
+            {{if .IsCurrent}}<span class="uvy-badge sb-badge-current">Current</span>{{end}}
+            {{if .IsInitial}}<span class="uvy-badge">Initial</span>{{end}}
+          </div>
+          <div class="sb-story-time">{{template "newsTime" .Updated}}</div>
+        </div>
+        <div class="sb-story-badges">
+          <span class="{{.StatusClass}}">{{.DisplayStatus}}</span>
+          <span class="{{.SeverityClass}}" title="Severity: {{.DisplaySeverity}}"><span class="sb-sev-mark" aria-hidden="true"></span><span class="sr-only">Severity: </span>{{.DisplaySeverity}}</span>
+          <span class="{{.CategoryClass}}"><span class="sb-cat-dot" aria-hidden="true"></span>{{.DisplayCategory}}</span>
+        </div>
+        {{if .Changes}}
+        <ul class="sb-rev-changes" aria-label="Changes in version {{.Version}}">
+          {{range .Changes}}<li>{{.}}</li>{{end}}
+        </ul>
+        {{end}}
+        <h3 class="sb-rev-title">{{.Headline}}</h3>
+        <p class="sb-rev-summary">{{.Summary}}</p>
+      </li>
+      {{end}}
+    </ol>
+    {{if eq (len $d.Revisions) 1}}
+    <div class="uvy-panel__footer">
+      <p class="uvy-hint">No later edits have been recorded since this story was first published.</p>
+    </div>
+    {{end}}
+  </section>
+
+  {{else if eq $tab "messages"}}
+  <section class="uvy-panel sb-news-panel" aria-labelledby="story-messages-title">
+    <div class="uvy-panel__header">
+      <h2 id="story-messages-title">Linked messages</h2>
+      <span class="uvy-count">{{len $art.Sources}} {{if eq (len $art.Sources) 1}}message{{else}}messages{{end}} · chronological</span>
+    </div>
+    {{if $art.Sources}}
+    <ol class="sb-news-msg-list">
+      {{range $art.Sources}}
+      <li class="sb-news-msg" id="turn-{{.Turn}}">
+        <div class="sb-news-msg-head">
+          <span class="sb-news-msg-num">#{{.Index}}</span>
+          <span class="sb-news-msg-time">{{template "newsTime" .Recorded}}</span>
+          <a class="sb-attrib-chip" href="/chat/tg/{{.Group}}">{{.TalkgroupName}}</a>
+          {{if .UnitLabel}}
+            {{if .UnitID}}
+            <a class="sb-attrib-chip sb-attrib-chip--unit" href="/chat/speaker/{{.UnitID}}">{{.UnitLabel}}</a>
+            {{else}}
+            <span class="sb-attrib-chip sb-attrib-chip--unit">{{.UnitLabel}}</span>
+            {{end}}
+          {{end}}
+          {{if gt .DurationMs 0}}<span class="sb-msg-dur">{{fmtDur .DurationMs}}</span>{{end}}
+          {{if .Emergency}}<span class="uvy-status uvy-status--danger">Emergency</span>{{end}}
+        </div>
+        {{if .HasTranscript}}
+        <p class="sb-news-msg-text">{{.Transcript}}</p>
+        {{else}}
+        <p class="sb-news-msg-text sb-muted">(Transcript unavailable — listen to audio)</p>
+        {{end}}
+        {{if .AudioURL}}
+        <div class="sb-news-audio-row">
+          <audio class="sb-news-audio" preload="none" controls src="{{.AudioURL}}" aria-label="Audio for message #{{.Index}} on {{.TalkgroupName}}"></audio>
+          <a class="uvy-button uvy-button--quiet uvy-button--small" href="{{.DownloadURL}}" download>WAV</a>
+        </div>
+        {{end}}
+      </li>
+      {{end}}
+    </ol>
+    {{else}}
+    <div class="uvy-empty sb-news-panel-empty">
+      <strong>No linked messages</strong>
+      <p>No source radio transmissions are attached to this story.</p>
+    </div>
+    {{end}}
+  </section>
+  {{end}}
+
+  <p class="uvy-source-note">Automated summaries of radio reports may contain errors. Inactive indicates no recent radio reports and does not confirm an incident is resolved.</p>
+</div>
+{{end}}

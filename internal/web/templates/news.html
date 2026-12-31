@@ -1,32 +1,162 @@
 {{define "newsTime"}}<time datetime="{{fmtISO .}}" data-time-format="datetime">{{fmtUTC .}}</time>{{end}}
 {{define "content"}}
-<section class="sb-news">
-  <h1>News</h1>
-  <p>Automated summaries of radio reports may contain errors. Inactive means no recent reports.</p>
-  {{range .Data.Articles}}
-  <article id="story-{{.ID}}">
-    <div class="sb-news-meta"><strong>{{.Status}}</strong> · Posted {{template "newsTime" .Posted}}{{if .History}} · Updated {{template "newsTime" .Updated}}{{end}}</div>
-    <h2>{{.Headline}}</h2>
-    <p>{{.Summary}}</p>
-    <div class="sb-news-groups">{{range .Groups}}<a class="sb-pill" href="/chat/tg/{{.Group}}">{{.Name}}</a>{{end}}</div>
-    {{if .Sources}}<details>
-      <summary>Recordings ({{len .Sources}})</summary>
-      {{range .Sources}}<div class="sb-news-source">
-        <div><a href="/audio/turns/{{.Turn}}">{{.Name}}</a> · {{template "newsTime" .Recorded}}</div>
-        <p>{{.Transcript}}</p>
-        <audio preload="none" controls src="/audio/turns/{{.Turn}}"></audio>
-      </div>{{end}}
-    </details>{{end}}
-    {{if .History}}<details>
-      <summary>Previous versions ({{len .History}})</summary>
-      {{range .History}}<div class="sb-news-source">
-        <div class="sb-news-meta">{{.Status}} · {{template "newsTime" .Updated}}</div>
-        <strong>{{.Headline}}</strong><p>{{.Summary}}</p>
-      </div>{{end}}
-    </details>{{end}}
-  </article>
-  {{else}}<p>No stories on this page yet.</p>{{end}}
-  {{if .Data.Previous}}<a class="uvy-button" href="/news?page={{.Data.Previous}}">Newer stories</a>{{end}}
-  {{if .Data.Next}}<a class="uvy-button" href="/news?page={{.Data.Next}}">Older stories</a>{{end}}
-</section>
+{{$d := .Data}}
+{{$f := $d.Filter}}
+<div class="sb-news-shell">
+  <header class="uvy-page-header sb-news-page-header">
+    <div>
+      <h1>News</h1>
+      <p class="uvy-lead">Automated summaries of notable local radio incidents. Reports are unverified and may contain transcription errors.</p>
+    </div>
+    {{if gt $d.ActiveCount 0}}
+    <span class="uvy-status uvy-status--active uvy-status--running">{{$d.ActiveCount}} active</span>
+    {{end}}
+  </header>
+
+  <nav class="uvy-tabs sb-news-tabs" aria-label="News time period">
+    {{range $d.Periods}}
+    <a class="sb-news-tab" href="{{$f.PeriodURL .Key}}"{{if eq $f.Period .Key}} aria-current="page"{{end}}>{{.Label}}</a>
+    {{end}}
+  </nav>
+
+  <form class="uvy-toolbar sb-news-toolbar" method="get" action="/news" aria-label="Filter news">
+    {{if ne $f.Period "recent"}}
+    <input type="hidden" name="period" value="{{$f.Period}}">
+    {{end}}
+    {{if $d.Categories}}
+    <div class="uvy-field uvy-field--fit">
+      <label for="news-category">Category</label>
+      <select id="news-category" name="category">
+        <option value="">All categories</option>
+        {{range $d.Categories}}
+        <option value="{{.}}"{{if eq $f.Category .}} selected{{end}}>{{.}}</option>
+        {{end}}
+      </select>
+    </div>
+    {{end}}
+    <div class="uvy-field uvy-field--fit">
+      <label for="news-severity">Severity</label>
+      <select id="news-severity" name="severity">
+        <option value="">All severities</option>
+        {{range $d.Severities}}
+        <option value="{{.}}"{{if eq $f.Severity .}} selected{{end}}>{{.}}</option>
+        {{end}}
+      </select>
+    </div>
+    <div class="sb-news-toolbar-actions">
+      <button type="submit" class="uvy-button">Apply</button>
+      {{if $f.HasFilters}}
+      <a class="uvy-button uvy-button--quiet" href="{{$f.ClearFiltersURL}}">Clear</a>
+      {{end}}
+    </div>
+    <span class="uvy-count" role="status">
+      {{if and (gt $d.Total 0) (gt $d.RangeStart 0)}}
+      Showing {{$d.RangeStart}}–{{$d.RangeEnd}} of {{$d.Total}} · {{$f.PeriodLabel}}
+      {{else if eq $d.Total 1}}
+      1 story · {{$f.PeriodLabel}}
+      {{else}}
+      {{$d.Total}} stories · {{$f.PeriodLabel}}
+      {{end}}
+    </span>
+  </form>
+
+  {{if $d.Articles}}
+  <section class="uvy-panel sb-news-panel" aria-label="News stories">
+    <ol class="sb-news-list">
+      {{range $d.Articles}}
+      <li>
+        <article class="sb-story {{.StorySeverityClass}}" id="story-{{.ID}}">
+          <div class="sb-story-head">
+            <div class="sb-story-badges">
+              <span class="{{.StatusClass}}">{{.DisplayStatus}}</span>
+              <span class="{{.SeverityClass}}" title="Severity: {{.DisplaySeverity}}"><span class="sb-sev-mark" aria-hidden="true"></span><span class="sr-only">Severity: </span>{{.DisplaySeverity}}</span>
+              <a class="{{.CategoryClass}}" href="{{$f.CategoryURL .DisplayCategory}}"><span class="sb-cat-dot" aria-hidden="true"></span>{{.DisplayCategory}}</a>
+            </div>
+            <div class="sb-story-time">
+              {{if .HasUpdates}}Updated {{template "newsTime" .Updated}}{{else}}Posted {{template "newsTime" .Posted}}{{end}}
+            </div>
+          </div>
+
+          <h2 class="sb-story-title"><a href="{{.ArticleURL}}">{{.Headline}}</a></h2>
+          <p class="sb-story-summary">{{.Summary}}</p>
+
+          <footer class="sb-story-footer">
+            <div class="sb-story-attrib">
+              {{if .Groups}}
+              <span class="sb-attrib-group">
+                <span class="sb-attrib-label">Channels</span>
+                {{range .PreviewGroups}}<a class="sb-attrib-chip" href="/chat/tg/{{.GroupID}}">{{.Name}}</a>{{end}}
+                {{if gt .ExtraGroupCount 0}}<a class="sb-attrib-more" href="{{.MessagesURL}}">+{{.ExtraGroupCount}} more</a>{{end}}
+              </span>
+              {{end}}
+              {{if .Units}}
+              <span class="sb-attrib-group">
+                <span class="sb-attrib-label">Radios</span>
+                {{range .PreviewUnits}}{{if .UnitID}}<a class="sb-attrib-chip sb-attrib-chip--unit" href="/chat/speaker/{{.UnitID}}">{{.Label}}</a>{{else}}<span class="sb-attrib-chip sb-attrib-chip--unit">{{.Label}}</span>{{end}}{{end}}
+                {{if gt .ExtraUnitCount 0}}<a class="sb-attrib-more" href="{{.MessagesURL}}">+{{.ExtraUnitCount}} more</a>{{end}}
+              </span>
+              {{end}}
+            </div>
+            <nav class="sb-story-links" aria-label="Story sections for {{.Headline}}">
+              <a href="{{.ArticleURL}}">Overview</a>
+              <a href="{{.HistoryURL}}">History ({{.TotalVersions}})</a>
+              <a href="{{.MessagesURL}}">Messages ({{.SourceCount}})</a>
+            </nav>
+          </footer>
+        </article>
+      </li>
+      {{end}}
+    </ol>
+  </section>
+  {{else}}
+  <div class="uvy-empty sb-news-empty">
+    {{if $f.HasFilters}}
+    <strong>No stories match these filters</strong>
+    <p>Clear category or severity filters, or expand the time period to browse older incidents.</p>
+    <div class="uvy-actions sb-news-empty-actions">
+      <a class="uvy-button" href="{{$f.ClearFiltersURL}}">Clear filters</a>
+      {{if ne $f.Period "all"}}
+      <a class="uvy-button uvy-button--quiet" href="{{$f.PeriodURL "all"}}">Browse all time</a>
+      {{end}}
+    </div>
+    {{else if eq $f.Period "recent"}}
+    <strong>No active or recent stories</strong>
+    <p>There are no ongoing incidents or reports from the past 24 hours.</p>
+    <div class="uvy-actions sb-news-empty-actions">
+      <a class="uvy-button" href="{{$f.PeriodURL "7d"}}">Past 7 days</a>
+      <a class="uvy-button uvy-button--quiet" href="{{$f.PeriodURL "all"}}">All time</a>
+    </div>
+    {{else}}
+    <strong>No stories in this period</strong>
+    <p>{{$f.PeriodDescription}}</p>
+    <div class="uvy-actions sb-news-empty-actions">
+      {{if ne $f.Period "all"}}
+      <a class="uvy-button" href="{{$f.PeriodURL "all"}}">All time</a>
+      {{end}}
+      <a class="uvy-button uvy-button--quiet" href="{{$f.PeriodURL "recent"}}">Active &amp; recent</a>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+
+  {{if or $d.Previous $d.Next}}
+  <nav class="uvy-pagination" aria-label="News pagination">
+    <span class="uvy-count">Page {{$f.Page}} of {{$d.TotalPages}} · {{$f.PeriodLabel}}</span>
+    <div class="uvy-actions">
+      {{if $d.Previous}}
+      <a class="uvy-button" href="{{$f.PageURL $d.Previous}}">Previous</a>
+      {{else}}
+      <span class="uvy-button" aria-disabled="true">Previous</span>
+      {{end}}
+      {{if $d.Next}}
+      <a class="uvy-button" href="{{$f.PageURL $d.Next}}">Next</a>
+      {{else}}
+      <span class="uvy-button" aria-disabled="true">Next</span>
+      {{end}}
+    </div>
+  </nav>
+  {{end}}
+
+  <p class="uvy-source-note">Automated summaries of radio reports may contain errors. Inactive indicates no recent radio reports and does not confirm an incident is resolved.</p>
+</div>
 {{end}}
