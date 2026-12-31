@@ -6,7 +6,7 @@
   <header class="uvy-page-header sb-news-page-header">
     <div>
       <h1>News</h1>
-      <p class="uvy-lead">Automated summaries of notable local radio incidents. Reports are unverified and may contain transcription errors.</p>
+      <p class="uvy-lead">Automated summaries of notable developments heard on the radio. Reports are unverified and may contain transcription errors.</p>
     </div>
     {{if gt $d.ActiveCount 0}}
     <span class="uvy-status uvy-status--active uvy-status--running">{{$d.ActiveCount}} active</span>
@@ -112,7 +112,7 @@
   <div class="uvy-empty sb-news-empty">
     {{if $f.HasFilters}}
     <strong>No stories match these filters</strong>
-    <p>Clear category or severity filters, or expand the time period to browse older incidents.</p>
+    <p>Clear category or severity filters, or expand the time period to browse older stories.</p>
     <div class="uvy-actions sb-news-empty-actions">
       <a class="uvy-button" href="{{$f.ClearFiltersURL}}">Clear filters</a>
       {{if ne $f.Period "all"}}
@@ -121,7 +121,7 @@
     </div>
     {{else if eq $f.Period "recent"}}
     <strong>No active or recent stories</strong>
-    <p>There are no ongoing incidents or reports from the past 24 hours.</p>
+    <p>There are no active stories or reports from the past 24 hours.</p>
     <div class="uvy-actions sb-news-empty-actions">
       <a class="uvy-button" href="{{$f.PeriodURL "7d"}}">Past 7 days</a>
       <a class="uvy-button uvy-button--quiet" href="{{$f.PeriodURL "all"}}">All time</a>
@@ -157,6 +157,6 @@
   </nav>
   {{end}}
 
-  <p class="uvy-source-note">Automated summaries of radio reports may contain errors. Inactive indicates no recent radio reports and does not confirm an incident is resolved.</p>
+  <p class="uvy-source-note">Automated summaries of radio reports may contain errors. Inactive means there have been no recent reports. The outcome may still be unknown.</p>
 </div>
 {{end}}

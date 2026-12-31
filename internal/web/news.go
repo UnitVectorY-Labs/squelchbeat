@@ -151,13 +151,13 @@ func (f newsFilter) PeriodLabel() string {
 func (f newsFilter) PeriodDescription() string {
 	switch normalizeNewsPeriod(f.Period) {
 	case "7d":
-		return "Incidents with radio activity in the past 7 days."
+		return "Stories with radio activity in the past 7 days."
 	case "30d":
-		return "Incidents with radio activity in the past 30 days."
+		return "Stories with radio activity in the past 30 days."
 	case "all":
-		return "Complete archive of summarized radio incidents."
+		return "Complete archive of radio stories."
 	default:
-		return "Ongoing incidents and reports from the past 24 hours."
+		return "Active stories and reports from the past 24 hours."
 	}
 }
 
