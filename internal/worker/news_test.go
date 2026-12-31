@@ -81,7 +81,7 @@ func TestNewsStructuredOutput(t *testing.T) {
 
 func TestCategoryAdmission(t *testing.T) {
 	active := []string{"Traffic"}
-	for _, name := range []string{"Fire", "Weather", "Utilities", "Rescue", "Crime", "Flooding", "Transit", "Hazards", "Medical"} {
+	for _, name := range []string{"Fire", "Weather", "Utilities", "Rescue", "Crime", "Flooding", "Transit", "Hazards", "Facilities"} {
 		admitCategory(&active, name)
 	}
 	if len(active) != 10 || admitCategory(&active, " traffic ") != "Traffic" || admitCategory(&active, "New") != "Other" {
@@ -89,6 +89,13 @@ func TestCategoryAdmission(t *testing.T) {
 	}
 	active = active[1:]
 	if admitCategory(&active, "Road 23") != "Other" || admitCategory(&active, "Public safety") != "Public safety" {
+		t.Fatal(active)
+	}
+}
+
+func TestReservedMedical(t *testing.T) {
+	active := make([]string, 10)
+	if admitCategory(&active, "medical") != "Medical" || len(active) != 10 {
 		t.Fatal(active)
 	}
 }

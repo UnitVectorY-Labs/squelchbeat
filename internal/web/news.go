@@ -35,10 +35,11 @@ var newsPeriodOptions = []newsPeriodOption{
 var newsSeverityOptions = []string{"Critical", "High", "Moderate", "Low", "Unknown"}
 
 type newsFilter struct {
-	Period   string
-	Category string
-	Severity string
-	Page     int
+	Query, From, Through string
+	Period               string
+	Category             string
+	Severity             string
+	Page                 int
 }
 
 func normalizeNewsPeriod(raw string) string {
@@ -123,6 +124,7 @@ func parseNewsFilter(r *http.Request) newsFilter {
 	}
 
 	return newsFilter{
+		Query: strings.TrimSpace(q.Get("q")), From: q.Get("from"), Through: q.Get("through"),
 		Period:   normalizeNewsPeriod(q.Get("period")),
 		Category: category,
 		Severity: normalizeNewsSeverityFilter(q.Get("severity")),
@@ -131,14 +133,32 @@ func parseNewsFilter(r *http.Request) newsFilter {
 }
 
 func (f newsFilter) HasFilters() bool {
-	return f.Category != "" || f.Severity != ""
+	return f.CustomRange() || f.Query != "" || f.Category != "" || f.Severity != ""
 }
 
 func (f newsFilter) HasNonDefaultScope() bool {
 	return normalizeNewsPeriod(f.Period) != "recent" || f.HasFilters()
 }
 
+const newsMinute = "2006-01-02T15:04"
+
+func (f newsFilter) CustomRange() bool { return f.From != "" || f.Through != "" }
+
+func (f newsFilter) validRange() bool {
+	for _, raw := range []string{f.From, f.Through} {
+		if raw != "" {
+			if _, err := time.Parse(newsMinute, raw); err != nil {
+				return false
+			}
+		}
+	}
+	return f.Through == "" || f.From <= f.Through
+}
+
 func (f newsFilter) PeriodLabel() string {
+	if f.CustomRange() {
+		return "Custom range"
+	}
 	p := normalizeNewsPeriod(f.Period)
 	for _, opt := range newsPeriodOptions {
 		if opt.Key == p {
@@ -149,6 +169,9 @@ func (f newsFilter) PeriodLabel() string {
 }
 
 func (f newsFilter) PeriodDescription() string {
+	if f.CustomRange() {
+		return "Stories by last radio activity, including the selected end minute."
+	}
 	switch normalizeNewsPeriod(f.Period) {
 	case "7d":
 		return "Stories with radio activity in the past 7 days."
@@ -163,6 +186,15 @@ func (f newsFilter) PeriodDescription() string {
 
 func (f newsFilter) buildURL(period, category, severity string, page int) string {
 	q := url.Values{}
+	if f.Query != "" {
+		q.Set("q", f.Query)
+	}
+	if f.From != "" {
+		q.Set("from", f.From)
+	}
+	if f.Through != "" {
+		q.Set("through", f.Through)
+	}
 	p := normalizeNewsPeriod(period)
 	if p != "recent" {
 		q.Set("period", p)
@@ -187,6 +219,7 @@ func (f newsFilter) PageURL(page int) string {
 }
 
 func (f newsFilter) PeriodURL(period string) string {
+	f.From, f.Through = "", ""
 	return f.buildURL(period, f.Category, f.Severity, 1)
 }
 
@@ -195,7 +228,7 @@ func (f newsFilter) CategoryURL(category string) string {
 }
 
 func (f newsFilter) ClearFiltersURL() string {
-	return f.buildURL(f.Period, "", "", 1)
+	return newsFilter{}.buildURL(f.Period, "", "", 1)
 }
 
 func buildNewsFilterSQL(f newsFilter) (whereSQL, orderSQL string, args []any) {
@@ -205,20 +238,34 @@ func buildNewsFilterSQL(f newsFilter) (whereSQL, orderSQL string, args []any) {
 		return fmt.Sprintf("$%d", len(args))
 	}
 
-	switch normalizeNewsPeriod(f.Period) {
-	case "7d":
+	switch {
+	case f.CustomRange():
+		orderSQL = "last_seen DESC, updated DESC, id DESC"
+		if f.From != "" {
+			start, _ := time.Parse(newsMinute, f.From)
+			conds = append(conds, "last_seen >= "+arg(start))
+		}
+		if f.Through != "" {
+			end, _ := time.Parse(newsMinute, f.Through)
+			conds = append(conds, "last_seen < "+arg(end.Add(time.Minute)))
+		}
+	case normalizeNewsPeriod(f.Period) == "7d":
 		conds = append(conds, "last_seen >= now() - interval '7 days'")
 		orderSQL = "last_seen DESC, updated DESC, id DESC"
-	case "30d":
+	case normalizeNewsPeriod(f.Period) == "30d":
 		conds = append(conds, "last_seen >= now() - interval '30 days'")
 		orderSQL = "last_seen DESC, updated DESC, id DESC"
-	case "all":
+	case normalizeNewsPeriod(f.Period) == "all":
 		orderSQL = "last_seen DESC, updated DESC, id DESC"
 	default:
 		conds = append(conds, "(status = 'Active' OR last_seen >= now() - interval '24 hours')")
 		orderSQL = "(status = 'Active') DESC, last_seen DESC, updated DESC, id DESC"
 	}
 
+	if f.Query != "" {
+		term := arg(f.Query)
+		conds = append(conds, "(strpos(lower(headline),lower("+term+"::text)) > 0 OR strpos(lower(summary),lower("+term+"::text)) > 0)")
+	}
 	if f.Category != "" {
 		conds = append(conds, "category = "+arg(f.Category))
 	}
@@ -565,6 +612,10 @@ func (s *Server) resolveNewsTalkgroupName(systemSlug string, number int, channel
 
 func (s *Server) handleNews(w http.ResponseWriter, r *http.Request) {
 	filter := parseNewsFilter(r)
+	if !filter.validRange() {
+		http.Error(w, "Check the date range. Start must be at or before the end.", http.StatusBadRequest)
+		return
+	}
 	feed, err := s.loadNewsFeed(r.Context(), filter)
 	if err != nil {
 		s.logger.Error("load news", "error", err)

@@ -243,7 +243,7 @@ func (w *Worker) newsCycle(ctx context.Context) error {
 		if rows.Err() != nil {
 			return rows.Err()
 		}
-		rows, err = tx.Query(ctx, `SELECT category FROM news_articles WHERE last_seen>now()-interval '30 days' AND category<>'Other' GROUP BY category ORDER BY count(*) DESC,category LIMIT 10`)
+		rows, err = tx.Query(ctx, `SELECT category FROM news_articles WHERE last_seen>now()-interval '30 days' AND category NOT IN ('Other','Medical') GROUP BY category ORDER BY count(*) DESC,category LIMIT 10`)
 		if err != nil {
 			return err
 		}
@@ -333,6 +333,9 @@ var categoryName = regexp.MustCompile(`^[A-Za-z]+( [A-Za-z]+){0,2}$`)
 // cannot exceed the rolling vocabulary limit.
 func admitCategory(active *[]string, proposed string) string {
 	name := strings.Join(strings.Fields(proposed), " ")
+	if strings.EqualFold(name, "Medical") {
+		return "Medical"
+	}
 	if len(name) > 32 || !categoryName.MatchString(name) || strings.EqualFold(name, "Other") {
 		return "Other"
 	}

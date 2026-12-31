@@ -1097,3 +1097,27 @@ function enhanceTable(table) {
   });
 }
 document.querySelectorAll(".workspace .table-wrap > table").forEach(enhanceTable);
+
+// Keep shared News URLs in UTC while editing each endpoint in local time.
+const newsForm = document.querySelector(".sb-news-toolbar");
+if (newsForm) {
+  const { from, through } = newsForm.elements;
+  newsForm.querySelectorAll("[data-news-zone]").forEach(el => el.textContent = "(local)");
+  for (const input of [from, through]) {
+    if (!input.value) continue;
+    const date = new Date(input.value + "Z");
+    input.value = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+  function constrainRange() {
+    through.min = from.value;
+    from.max = through.value;
+  }
+  constrainRange();
+  newsForm.addEventListener("input", constrainRange);
+  newsForm.addEventListener("formdata", ({ formData }) => {
+    for (const input of [from, through]) {
+      if (input.value) formData.set(input.name, new Date(input.value).toISOString().slice(0, 16));
+      else formData.delete(input.name);
+    }
+  });
+}

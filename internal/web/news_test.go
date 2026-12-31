@@ -487,3 +487,18 @@ func TestNewsArticleRouteValidation(t *testing.T) {
 		t.Errorf("GET /news/42/overview = %d loc=%q, want 302 -> /news/42", rec.Code, rec.Header().Get("Location"))
 	}
 }
+
+func TestNewsRangeSearch(t *testing.T) {
+	f := parseNewsFilter(httptest.NewRequest("GET", "/news?q=50%25&from=2026-01-01T10:00&through=2026-01-01T10:00&category=Medical", nil))
+	where, _, args := buildNewsFilterSQL(f)
+	if !f.validRange() || strings.Contains(where, "now()") || !strings.Contains(where, "lower(summary)") || len(args) != 4 || args[1].(time.Time).Sub(args[0].(time.Time)) != time.Minute || args[2] != "50%" {
+		t.Fatal(where, args)
+	}
+	if !strings.Contains(f.PageURL(2), "through=") || strings.Contains(f.PeriodURL("7d"), "from=") || f.ClearFiltersURL() != "/news" {
+		t.Fatal(f)
+	}
+	f.Through = "2025-01-01T00:00"
+	if f.validRange() {
+		t.Fatal("reversed range")
+	}
+}
