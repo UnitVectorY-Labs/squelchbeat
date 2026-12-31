@@ -23,17 +23,9 @@
     {{if ne $f.Period "recent"}}
     <input type="hidden" name="period" value="{{$f.Period}}">
     {{end}}
-    <div class="uvy-field">
+    <div class="uvy-field sb-news-search">
       <label for="news-search">Search stories</label>
       <input id="news-search" type="search" name="q" value="{{$f.Query}}" placeholder="Headline or summary">
-    </div>
-    <div class="uvy-field">
-      <label for="news-from">Last activity from <span data-news-zone>(UTC)</span></label>
-      <input id="news-from" type="datetime-local" name="from" value="{{$f.From}}">
-    </div>
-    <div class="uvy-field">
-      <label for="news-through">Through <span data-news-zone>(UTC)</span></label>
-      <input id="news-through" type="datetime-local" name="through" value="{{$f.Through}}">
     </div>
     {{if $d.Categories}}
     <div class="uvy-field uvy-field--fit">
@@ -55,8 +47,16 @@
         {{end}}
       </select>
     </div>
+    <div class="uvy-field">
+      <label for="news-from">Last activity from <span data-news-zone>(UTC)</span></label>
+      <input id="news-from" type="datetime-local" name="from" value="{{$f.From}}">
+    </div>
+    <div class="uvy-field">
+      <label for="news-through">Through <span data-news-zone>(UTC)</span></label>
+      <input id="news-through" type="datetime-local" name="through" value="{{$f.Through}}">
+    </div>
     <div class="sb-news-toolbar-actions">
-      <button type="submit" class="uvy-button">Apply</button>
+      <button type="submit" class="uvy-button uvy-button--primary">Apply</button>
       {{if $f.HasFilters}}
       <a class="uvy-button uvy-button--quiet" href="{{$f.ClearFiltersURL}}">Clear</a>
       {{end}}
