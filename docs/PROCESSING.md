@@ -85,6 +85,8 @@ Admin re-transcription increments the selected turn generations, resets their st
 
 ## News
 
+Follow-ups include the current account and up to three distinct earlier summaries (the first and two recent drafts). These provide context for a cumulative update. Only messages in the incoming batch can be cited as new evidence.
+
 News selects meaningful changes for the audience of each radio network, including decisions, milestones and outcomes. Severity reflects consequences for that audience. Routine exchanges are skipped.
 
 Set both `SQUELCHBEAT_NEWS_API_URL` (full OpenAI-compatible chat completions endpoint) and `SQUELCHBEAT_NEWS_MODEL` on every worker to enable News. An optional `SQUELCHBEAT_NEWS_API_KEY` supplies bearer authentication. Set `SQUELCHBEAT_NEWS_REASONING_EFFORT` to send a provider-supported reasoning level, or leave unset to omit it. The endpoint must support strict JSON Schema structured outputs. The provider receives transcript excerpts, channel IDs, times and recent stories. Use a provider authorized for this data. Generated reports are unverified.

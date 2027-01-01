@@ -22,14 +22,15 @@ import (
 var newsPrompt string
 
 type bulletin struct {
-	Category string `json:"category"`
-	Severity string `json:"severity"`
-	ID       int64  `json:"id"`
-	Headline string `json:"headline"`
-	Summary  string `json:"summary"`
-	Closed   bool   `json:"closed"`
-	Sources  []int  `json:"sources,omitempty"`
-	Seen     string `json:"last_seen,omitempty"`
+	Earlier  []string `json:"earlier_summaries,omitempty"`
+	Category string   `json:"category"`
+	Severity string   `json:"severity"`
+	ID       int64    `json:"id"`
+	Headline string   `json:"headline"`
+	Summary  string   `json:"summary"`
+	Closed   bool     `json:"closed"`
+	Sources  []int    `json:"sources,omitempty"`
+	Seen     string   `json:"last_seen,omitempty"`
 }
 type dispatch struct {
 	N       int    `json:"n"`
@@ -227,14 +228,24 @@ func (w *Worker) newsCycle(ctx context.Context) error {
 		if rows.Err() != nil || len(msg) == 0 {
 			return rows.Err()
 		}
-		rows, err = tx.Query(ctx, `SELECT id,headline,summary,category,severity,status='Closed',to_char(last_seen AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') FROM news_articles WHERE last_seen>now()-interval '4 hours' ORDER BY last_seen DESC LIMIT 24`)
+		rows, err = tx.Query(ctx, `SELECT id,headline,summary,category,severity,status='Closed',to_char(last_seen AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),
+ ARRAY(
+   SELECT prior.summary FROM (
+     SELECT h.summary, min(h.updated) AS first_seen,
+            row_number() OVER (ORDER BY min(h.updated)) AS position
+     FROM news_history h WHERE h.article_id=a.id AND h.summary<>a.summary
+     GROUP BY h.summary
+     ORDER BY (row_number() OVER (ORDER BY min(h.updated))=1) DESC, first_seen DESC LIMIT 3
+   ) prior ORDER BY prior.first_seen
+ )
+ FROM news_articles a WHERE last_seen>now()-interval '4 hours' ORDER BY last_seen DESC LIMIT 24`)
 		if err != nil {
 			return err
 		}
 		existing := []bulletin{}
 		for rows.Next() {
 			var b bulletin
-			if err := rows.Scan(&b.ID, &b.Headline, &b.Summary, &b.Category, &b.Severity, &b.Closed, &b.Seen); err != nil {
+			if err := rows.Scan(&b.ID, &b.Headline, &b.Summary, &b.Category, &b.Severity, &b.Closed, &b.Seen, &b.Earlier); err != nil {
 				rows.Close()
 				return err
 			}

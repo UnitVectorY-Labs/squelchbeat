@@ -64,7 +64,7 @@ func TestDeferIncompleteNewsWindow(t *testing.T) {
 func TestNewsStructuredOutput(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		for _, want := range []string{`"type":"json_schema"`, `"strict":true`, `"additionalProperties":false`, `"enum":[0,8]`, `"enum":[3,11]`, `"reasoning_effort":"medium"`} {
+		for _, want := range []string{`\"earlier_summaries\":[\"Original\",\"Follow-up\"]`, `"type":"json_schema"`, `"strict":true`, `"additionalProperties":false`, `"enum":[0,8]`, `"enum":[3,11]`, `"reasoning_effort":"medium"`} {
 			if !strings.Contains(string(body), want) {
 				t.Errorf("missing %s", want)
 			}
@@ -73,7 +73,7 @@ func TestNewsStructuredOutput(t *testing.T) {
 	}))
 	defer srv.Close()
 	worker := Worker{cfg: &config.Config{NewsURL: srv.URL, NewsReasoningEffort: "medium"}, logger: slog.Default()}
-	_, err := worker.edit(t.Context(), []dispatch{{N: 3}, {N: 11}}, []bulletin{{ID: 8}})
+	_, err := worker.edit(t.Context(), []dispatch{{N: 3}, {N: 11}}, []bulletin{{ID: 8, Earlier: []string{"Original", "Follow-up"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
